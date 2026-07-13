@@ -7,11 +7,19 @@ logger = logging.getLogger(__name__)
 
 def approval_node(state: State) -> Dict[str, Any]:
     """Human-in-the-Loop gate for remediation actions."""
-    # If state is already injected via API resume, return it
+    # If state is already injected via API resume, return it and append human notes to report
     if "approved" in state and "analyst_notes" in state:
+        report = state.get("report_markdown", "")
+        if report:
+            approved_str = "Yes" if state["approved"] else "No"
+            notes = state["analyst_notes"] or "None"
+            approval_markdown = f"\n\n## Human Approval\nApproved: {approved_str}\n\n**Analyst Notes:**\n{notes}"
+            report += approval_markdown
+            
         return {
             "approved": state["approved"],
-            "analyst_notes": state["analyst_notes"]
+            "analyst_notes": state["analyst_notes"],
+            "report_markdown": report
         }
 
     severity = state.get("severity", "Low")
@@ -24,7 +32,7 @@ def approval_node(state: State) -> Dict[str, Any]:
     if not threats:
         return {"approved": True, "analyst_notes": "No threats detected."}
         
-    threat_names = ", ".join([t.threat for t in threats])
+    threat_names = ", ".join([t.get("threat", "") for t in threats])
     actions = state.get("response_actions", [])
     
     logger.info(f"\nThreat:\n{threat_names}")
@@ -33,7 +41,7 @@ def approval_node(state: State) -> Dict[str, Any]:
     for i, action in enumerate(actions, 1):
         logger.info(f"{i}. {action}")
         
-    logger.info()
+    logger.info("")
     
     import sys
     if not sys.stdin.isatty():

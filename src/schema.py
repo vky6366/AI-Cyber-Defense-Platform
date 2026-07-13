@@ -2,18 +2,19 @@ from typing import TypedDict, List, Dict, Any, Optional, Annotated
 import operator
 from pydantic import BaseModel, Field
 
-class LogEntry(BaseModel):
+class LogEntryModel(BaseModel):
     timestamp: str
     ip: str
     event: str
     kwargs: Dict[str, Any] = Field(default_factory=dict)
 
-class Threat(BaseModel):
+class ThreatModel(BaseModel):
     threat: str
     confidence: float
+    reasons: List[str]
     details: str
 
-class IncidentReport(BaseModel):
+class IncidentReportModel(BaseModel):
     threat_summary: str
     severity: str
     affected_assets: str
@@ -21,9 +22,10 @@ class IncidentReport(BaseModel):
     recommended_actions: List[str]
     confidence: float
 
-class EnrichedThreat(BaseModel):
+class EnrichedThreatModel(BaseModel):
     threat: str
     confidence: float
+    reasons: List[str]
     details: str
     cve: Optional[str] = None
     mitre_tactic: Optional[str] = None
@@ -32,6 +34,32 @@ class EnrichedThreat(BaseModel):
     abuse_confidence_score: Optional[int] = None
     country: Optional[str] = None
     playbook_recommendation: Optional[str] = None
+
+# Pure TypedDicts for LangGraph State to avoid MSGPACK warnings
+class LogEntry(TypedDict):
+    timestamp: str
+    ip: str
+    event: str
+    kwargs: Dict[str, Any]
+
+class Threat(TypedDict):
+    threat: str
+    confidence: float
+    reasons: List[str]
+    details: str
+
+class EnrichedThreat(TypedDict):
+    threat: str
+    confidence: float
+    reasons: List[str]
+    details: str
+    cve: Optional[str]
+    mitre_tactic: Optional[str]
+    mitre_technique_id: Optional[str]
+    ip_reputation: Optional[str]
+    abuse_confidence_score: Optional[int]
+    country: Optional[str]
+    playbook_recommendation: Optional[str]
 
 class State(TypedDict):
     incident_id: str

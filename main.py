@@ -7,9 +7,15 @@ from src.graph import build_graph
 load_dotenv()
 
 import asyncio
+import sys
+import io
+
+# Force UTF-8 encoding for Windows console to handle ASCII arrows
+if sys.stdout.encoding.lower() != 'utf-8':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 async def run():
-    print("Initializing AI Cyber Defense Platform (Phase 2 - MCP Integrated)...")
+    print("Initializing AI-Powered SOC Analyst Platform (Phase 2 - MCP Integrated)...")
     
     # Check for API key
     if not os.getenv("OPENAI_API_KEY"):
@@ -19,59 +25,62 @@ async def run():
         print("\n[INFO]: OPENAI_API_KEY detected. Agents will use LLMs.\n")
     
     # Build graph
-    app = build_graph()
+    from langgraph.checkpoint.memory import MemorySaver
+    memory = MemorySaver()
+    app = build_graph().compile(checkpointer=memory)
     
-    # Run 1: Day 1 incidents
-    print("\n" + "*" * 50)
-    print("RUN 1: Day 1 - Initial Brute Force Attempt")
-    print("*" * 50)
-    
-    test_logs_day1 = [
-        {"timestamp": "12:01", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "12:02", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "12:03", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "12:04", "ip": "192.168.1.5", "event": "failed_login"}
-    ]
-    
-    config = {"configurable": {"thread_id": "security_monitor_1"}}
-    initial_state_1 = {"raw_logs": test_logs_day1}
-    
-    async for output in app.astream(initial_state_1, config=config):
-        for node_name, state_update in output.items():
-            print(f"--- Completed Node: {node_name} ---")
-            
-    print("\n[INFO]: Day 1 Incident Recorded.")
-    
-    # Run 2: Day 2 incidents (Same IP)
-    print("\n" + "*" * 50)
-    print("RUN 2: Day 2 - Repeated Brute Force Attempt (Same IP)")
-    print("*" * 50)
-    
-    test_logs_day2 = [
-        {"timestamp": "08:01", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "08:02", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "08:03", "ip": "192.168.1.5", "event": "failed_login"},
-        {"timestamp": "08:04", "ip": "192.168.1.5", "event": "failed_login"}
-    ]
-    
-    initial_state_2 = {"raw_logs": test_logs_day2}
-    final_state_update = {}
-    
-    async for output in app.astream(initial_state_2, config=config):
-        for node_name, state_update in output.items():
-            print(f"--- Completed Node: {node_name} ---")
-            if "enriched_threats" in state_update:
-                print(f"  Enriched {len(state_update['enriched_threats'])} threats.")
-                for t in state_update["enriched_threats"]:
-                    print(f"    - {t.threat} | {t.details.splitlines()[-1] if 'MEMORY' in t.details else ''}")
-            final_state_update.update(state_update)
-                
-    final_report = final_state_update.get("report_markdown", "No report generated.")
-    
+    # 1. Ingest SOC Logs
     print("\n" + "=" * 50)
-    print("FINAL INCIDENT REPORT (DAY 2)")
-    print("=" * 50 + "\n")
-    print(final_report)
+    print("INGESTING REAL SOC LAB LOGS")
+    print("=" * 50)
+    
+    from ingestion.parsers.ssh import SSHParser
+    from ingestion.parsers.apache import ApacheParser
+    from ingestion.parsers.bash import BashParser
+    from ingestion.normalizer import Normalizer
+    from ingestion.correlator import Correlator
+    from ingestion.timeline import TimelineBuilder
+    from ingestion.serializer import Serializer
+    
+    events = []
+    events.extend(list(SSHParser().parse("SOC-Labs/investigation/ssh.log")))
+    events.extend(list(ApacheParser().parse("SOC-Labs/investigation/access.log")))
+    events.extend(list(BashParser().parse("SOC-Labs/investigation/.bash_history")))
+    
+    events = Normalizer().normalize(events)
+    incidents = Correlator().correlate(events)
+    incidents = TimelineBuilder().build(incidents)
+    serializer = Serializer()
+    
+    config = {"configurable": {"thread_id": "security_monitor_real"}}
+    
+    for i, incident in enumerate(incidents, 1):
+        if len(incident.events) < 2 and incident.source_ip == "localhost":
+            continue
+            
+        print("\n" + "*" * 50)
+        print(f"RUN {i}: Analyzing Incident {incident.incident_id} (IP: {incident.source_ip})")
+        print("*" * 50)
+        
+        payload = serializer.serialize_incident(incident)
+        initial_state = {"raw_logs": payload["events"]}
+        final_state_update = {}
+        
+        async for output in app.astream(initial_state, config=config):
+            for node_name, state_update in output.items():
+                print(f"--- Completed Node: {node_name} ---")
+                if "enriched_threats" in state_update:
+                    print(f"  Enriched {len(state_update['enriched_threats'])} threats.")
+                    for t in state_update["enriched_threats"]:
+                        print(f"    - {t.get('threat', '')} | {t.get('details', '').splitlines()[-1] if 'MEMORY' in t.get('details', '') else ''}")
+                final_state_update.update(state_update)
+                    
+        final_report = final_state_update.get("report_markdown", "No report generated.")
+        
+        print("\n" + "=" * 50)
+        print(f"FINAL INCIDENT REPORT - {incident.incident_id}")
+        print("=" * 50 + "\n")
+        print(final_report)
 
 if __name__ == "__main__":
     asyncio.run(run())

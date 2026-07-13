@@ -1,3 +1,5 @@
+from dotenv import load_dotenv
+load_dotenv()
 import os
 import uuid
 import warnings
@@ -12,7 +14,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from src.database import get_db, Base, engine
-from src.models import Incident, AuditLog, ThreatIntelligence
+from src.models import Incident, AuditLog, ThreatIntelligence, IncidentArtifact
 from src.graph import build_graph
 
 # Try to use LangGraph's Postgres checkpointer, fallback to memory if error
@@ -32,14 +34,11 @@ try:
     with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
         PostgresSaver(conn).setup()
         
-    # Create the async pool (unopened) and async checkpointer for ainvoke
-    pool = AsyncConnectionPool(conninfo=DATABASE_URL, open=False)
-    checkpointer = AsyncPostgresSaver(pool)
+    # We defer creating the async pool until the lifespan event
     USING_POSTGRES_CHECKPOINTER = True
+    pool = None
 except Exception as e:
-    logger.warning(f"Failed to setup PostgresSaver ({e}). Falling back to MemorySaver.")
-    from langgraph.checkpoint.memory import MemorySaver
-    checkpointer = MemorySaver()
+    logger.warning(f"Failed to run PostgresSaver setup ({e}). Falling back to MemorySaver.")
     USING_POSTGRES_CHECKPOINTER = False
     pool = None
 
@@ -51,15 +50,32 @@ from fastapi.staticfiles import StaticFiles
 
 from contextlib import asynccontextmanager
 
+workflow = build_graph()
+graph_app = None
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if USING_POSTGRES_CHECKPOINTER and pool:
-        await pool.open()
+    global pool, graph_app
+    if USING_POSTGRES_CHECKPOINTER:
+        try:
+            from psycopg_pool import AsyncConnectionPool
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            pool = AsyncConnectionPool(conninfo=DATABASE_URL)
+            checkpointer = AsyncPostgresSaver(pool)
+            graph_app = workflow.compile(checkpointer=checkpointer, interrupt_before=["approval"])
+        except Exception as e:
+            logger.warning(f"Failed to initialize AsyncPostgresSaver in lifespan ({e}). Falling back to MemorySaver.")
+            from langgraph.checkpoint.memory import MemorySaver
+            graph_app = workflow.compile(checkpointer=MemorySaver(), interrupt_before=["approval"])
+    else:
+        from langgraph.checkpoint.memory import MemorySaver
+        graph_app = workflow.compile(checkpointer=MemorySaver(), interrupt_before=["approval"])
+        
     yield
-    if USING_POSTGRES_CHECKPOINTER and pool:
+    if pool:
         await pool.close()
 
-app = FastAPI(title="AI Cyber Defense Platform API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="AI-Powered SOC Analyst Platform API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -70,9 +86,7 @@ app.add_middleware(
 )
 
 
-workflow = build_graph()
-# Compile with checkpointer and interrupt before approval
-graph_app = workflow.compile(checkpointer=checkpointer, interrupt_before=["approval"])
+# workflow is already built and graph_app is compiled in lifespan
 
 class AnalyzeRequest(BaseModel):
     logs: List[Dict[str, Any]]
@@ -134,11 +148,33 @@ def get_incidents(db: Session = Depends(get_db)):
     summary="Get incident details",
     description="Retrieve detailed information about a specific incident by its ID."
 )
-def get_incident(incident_id: str, db: Session = Depends(get_db)):
+async def get_incident(incident_id: str, db: Session = Depends(get_db)):
     incident = db.query(Incident).filter(Incident.incident_id == incident_id).first()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
-    return incident
+        
+    incident_dict = {
+        "incident_id": incident.incident_id,
+        "timestamp": incident.timestamp,
+        "severity": incident.severity,
+        "threat_type": incident.threat_type,
+        "status": incident.status,
+        "approved": incident.approved,
+        "analyst_notes": incident.analyst_notes
+    }
+    
+    # Try to fetch report from LangGraph state
+    try:
+        config = {"configurable": {"thread_id": incident_id}}
+        # If checkpointer is async, use aget_state. If sync, use get_state.
+        # graph_app exposes both, we can try async since we use async endpoints
+        state = await graph_app.aget_state(config)
+        if state and hasattr(state, "values"):
+            incident_dict["report"] = state.values.get("report_markdown")
+    except Exception as e:
+        logger.error(f"Failed to fetch state for report: {e}")
+        
+    return incident_dict
 
 @app.post(
     "/incidents/{incident_id}/approve",
@@ -170,8 +206,8 @@ async def approve_incident(incident_id: str, request: ApproveRequest, db: Sessio
     config = {"configurable": {"thread_id": incident_id}}
     state_update = {"approved": request.approved, "analyst_notes": request.notes}
     try:
-        # Update the state to inject the manual input
-        graph_app.update_state(config, state_update, as_node="response")
+        # Update the state to inject the manual input as the approval node
+        await graph_app.aupdate_state(config, state_update, as_node="approval")
         # Continue execution
         final_state = await graph_app.ainvoke(None, config=config)
     except Exception as e:
@@ -233,6 +269,22 @@ def check_ip(request: IPRequest):
         return response.json()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get(
+    "/artifacts/{artifact_value}/incidents",
+    summary="Get incidents by artifact",
+    description="Returns all incidents correlated with a specific artifact value (e.g., an IP address, username, or domain)."
+)
+def get_incidents_by_artifact(artifact_value: str, db: Session = Depends(get_db)):
+    artifacts = db.query(IncidentArtifact).filter(IncidentArtifact.artifact_value == artifact_value).all()
+    if not artifacts:
+        return {"artifact": artifact_value, "incidents": []}
+        
+    incident_ids = list(set([a.incident_id for a in artifacts]))
+    
+    # Fetch incident details for these IDs
+    incidents = db.query(Incident).filter(Incident.incident_id.in_(incident_ids)).all()
+    return {"artifact": artifact_value, "incidents": incidents}
 
 import os
 if os.path.exists('frontend'):

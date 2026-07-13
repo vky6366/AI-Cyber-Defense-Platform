@@ -10,15 +10,10 @@ from src.agents.report import report_node
 from src.agents.response import response_node
 from src.agents.approval import approval_node
 
-def route_after_response(state: State) -> str:
+def route_after_report(state: State) -> str:
     severity = state.get("severity", "Low")
     if severity in ["Medium", "High", "Critical"]:
         return "approval"
-    return "report"
-
-def route_after_approval(state: State) -> str:
-    if state.get("approved", False):
-        return "report"
     return END
 
 def build_graph():
@@ -41,17 +36,14 @@ def build_graph():
     workflow.add_edge("threat_intel", "classify")
     workflow.add_edge("classify", "response")
     
-    workflow.add_conditional_edges("response", route_after_response, {
-        "approval": "approval",
-        "report": "report"
-    })
+    workflow.add_edge("response", "report")
     
-    workflow.add_conditional_edges("approval", route_after_approval, {
-        "report": "report",
+    workflow.add_conditional_edges("report", route_after_report, {
+        "approval": "approval",
         END: END
     })
     
-    workflow.add_edge("report", END)
+    workflow.add_edge("approval", END)
     
     # 4. Compile the graph
     # We will pass checkpointer at runtime in the API, or use a default one.

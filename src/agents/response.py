@@ -4,6 +4,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 import os
+import re
 
 import logging
 logger = logging.getLogger(__name__)
@@ -43,19 +44,18 @@ Return concise action steps."""),
     if not os.getenv("OPENAI_API_KEY"):
         logger.info("OPENAI_API_KEY not found. Using fallback heuristic for response actions.")
         actions = ["Block IP Address", "Reset Credentials", "Enable MFA"]
-        return {"response_actions": actions}
-
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
-    structured_llm = llm.with_structured_output(ResponseResult)
-    chain = prompt | structured_llm
-    
-    try:
-        threats_str = "\n".join([f"- {t.threat} (Confidence: {t.confidence}): {t.details}" for t in threats])
-        result = chain.invoke({"severity": severity, "threats": threats_str})
-        actions = result.actions
-    except Exception as e:
-        logger.info(f"Error during response generation (using fallback heuristic): {e}")
-        actions = ["Block IP Address", "Reset Credentials", "Enable MFA"]
+    else:
+        llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+        structured_llm = llm.with_structured_output(ResponseResult)
+        chain = prompt | structured_llm
+        
+        try:
+            threats_str = "\n".join([f"- {t.threat} (Confidence: {t.confidence}): {t.details}" for t in threats])
+            result = chain.invoke({"severity": severity, "threats": threats_str})
+            actions = result.actions
+        except Exception as e:
+            logger.info(f"Error during response generation (using fallback heuristic): {e}")
+            actions = ["Block IP Address", "Reset Credentials", "Enable MFA"]
         
     # Save to database
     from src.database import get_db
@@ -82,6 +82,25 @@ Return concise action steps."""),
                 clean_logs = state.get("clean_logs", [])
                 ip_addr = clean_logs[0].ip if clean_logs else "Unknown"
                 
+                # Extract artifacts
+                from src.models import IncidentArtifact
+                
+                # 1. Extract Users from logs
+                users = set()
+                for log in clean_logs:
+                    if hasattr(log, "kwargs") and "user" in log.kwargs:
+                        users.add(log.kwargs["user"])
+                    elif hasattr(log, "user") and log.user:
+                        users.add(log.user)
+                
+                for u in users:
+                    db.add(IncidentArtifact(incident_id=incident_id, artifact_type="user", artifact_value=u))
+                
+                # 2. Extract IPs from threats and clean_logs
+                ips = set()
+                if ip_addr != "Unknown":
+                    ips.add(ip_addr)
+                    
                 for t in threats:
                     ti = ThreatIntelligence(
                         incident_id=incident_id,
@@ -92,6 +111,15 @@ Return concise action steps."""),
                         cve=getattr(t, "cve", None)
                     )
                     db.add(ti)
+                    
+                    # Extract IPs from threat details
+                    details_ips = re.findall(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', t.details)
+                    for ip in details_ips:
+                        ips.add(ip)
+                        
+                for ip in ips:
+                    db.add(IncidentArtifact(incident_id=incident_id, artifact_type="ip", artifact_value=ip))
+                    
                 db.commit()
         except Exception as e:
             db.rollback()

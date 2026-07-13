@@ -114,7 +114,7 @@ async function fetchIncidents() {
             el.innerHTML = `
                 <div>
                     <div class="incident-id">#${inc.incident_id.split('-')[0]}</div>
-                    <div style="font-weight: 600;">Threat Detected</div>
+                    <div style="font-weight: 600; text-transform: capitalize;">${inc.threat_type || 'Threat Detected'}</div>
                 </div>
                 <div style="display:flex; gap: 8px;">
                     <span class="badge severity-${inc.severity.toLowerCase()}">${inc.severity}</span>
@@ -147,7 +147,11 @@ async function openModal(id) {
         modalSeverity.textContent = inc.severity;
         modalStatus.textContent = inc.status.replace('_', ' ').toUpperCase();
         
-        modalReport.textContent = inc.report || 'No detailed report generated yet.';
+        if (inc.report) {
+            modalReport.innerHTML = marked.parse(inc.report);
+        } else {
+            modalReport.innerHTML = '<i>No detailed report generated yet.</i>';
+        }
 
         if (inc.status === 'pending_approval') {
             approvalSection.style.display = 'flex';

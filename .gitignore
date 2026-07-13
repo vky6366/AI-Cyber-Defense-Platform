@@ -218,3 +218,17 @@ __marimo__/
 .streamlit/secrets.toml
 
 chroma_db/
+
+# Custom AI Agent Artifacts
+walkthrough.md
+implementation.md
+implementation_plan.md
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.pdf
+*.gz
+*.fls
+*.fdb_latexmk

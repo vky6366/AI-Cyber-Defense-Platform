@@ -395,8 +395,45 @@ textarea:focus {
     border-radius: 12px;
     font-size: 0.95rem;
     color: #cbd5e1;
-    white-space: pre-wrap;
     font-family: var(--font-sans);
+}
+
+.markdown-body h1 {
+    font-size: 1.5rem;
+    color: #f8fafc;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 8px;
+}
+
+.markdown-body h2 {
+    font-size: 1.2rem;
+    color: var(--accent);
+    margin: 20px 0 12px;
+}
+
+.markdown-body p {
+    margin-bottom: 12px;
+    line-height: 1.6;
+}
+
+.markdown-body ul {
+    margin-left: 20px;
+    margin-bottom: 16px;
+}
+
+.markdown-body li {
+    margin-bottom: 6px;
+}
+
+.markdown-body strong {
+    color: #f8fafc;
+}
+
+.markdown-body hr {
+    border: 0;
+    border-top: 1px solid var(--border-color);
+    margin: 24px 0;
 }
 
 .approval-controls {

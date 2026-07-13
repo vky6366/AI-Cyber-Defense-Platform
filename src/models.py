@@ -20,6 +20,7 @@ class Incident(Base):
     analyst_notes = Column(Text, nullable=True)
 
     threat_intel = relationship("ThreatIntelligence", back_populates="incident", cascade="all, delete")
+    artifacts = relationship("IncidentArtifact", back_populates="incident", cascade="all, delete")
 
 class ThreatIntelligence(Base):
     __tablename__ = "threat_intelligence"
@@ -45,3 +46,14 @@ class AuditLog(Base):
     user = Column(String, default="system")
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
     notes = Column(Text, nullable=True)
+
+class IncidentArtifact(Base):
+    __tablename__ = "incident_artifacts"
+
+    id = Column(String, primary_key=True, index=True, default=generate_uuid)
+    incident_id = Column(String, ForeignKey("incidents.incident_id"))
+    artifact_type = Column(String, index=True) # ip, domain, hash, user
+    artifact_value = Column(String, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    incident = relationship("Incident", back_populates="artifacts")
