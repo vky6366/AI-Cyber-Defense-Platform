@@ -9,9 +9,19 @@ from typing import List, Dict, Any, Optional
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
+import tempfile
+import shutil
+
+from ingestion.parsers.ssh import SSHParser
+from ingestion.parsers.apache import ApacheParser
+from ingestion.parsers.bash import BashParser
+from ingestion.normalizer import Normalizer
+from ingestion.correlator import Correlator
+from ingestion.timeline import TimelineBuilder
+from ingestion.serializer import Serializer
 
 from src.database import get_db, Base, engine
 from src.models import Incident, AuditLog, ThreatIntelligence, IncidentArtifact
@@ -100,6 +110,53 @@ def health_check():
     return {"status": "healthy"}
 
 @app.post(
+    "/ingest",
+    summary="Ingest and parse log files",
+    description="Upload log files (SSH, Apache, Bash) to parse, normalize, correlate, and serialize them for analysis."
+)
+async def ingest_logs(files: List[UploadFile] = File(...)):
+    events = []
+    
+    with tempfile.TemporaryDirectory() as temp_dir:
+        for file in files:
+            file_path = os.path.join(temp_dir, file.filename)
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+                
+            # Determine parser based on filename
+            filename_lower = file.filename.lower()
+            try:
+                if "ssh" in filename_lower or "auth" in filename_lower:
+                    events.extend(list(SSHParser().parse(file_path)))
+                elif "access" in filename_lower or "apache" in filename_lower:
+                    events.extend(list(ApacheParser().parse(file_path)))
+                elif "bash" in filename_lower:
+                    events.extend(list(BashParser().parse(file_path)))
+                else:
+                    logger.warning(f"Unknown log type for file: {file.filename}")
+            except Exception as e:
+                logger.error(f"Error parsing file {file.filename}: {e}")
+                
+    if not events:
+        return {"message": "No events parsed from uploaded files.", "logs": []}
+        
+    events = Normalizer().normalize(events)
+    incidents = Correlator().correlate(events)
+    incidents = TimelineBuilder().build(incidents)
+    serializer = Serializer()
+    
+    serialized_payloads = []
+    for incident in incidents:
+        if len(incident.events) < 2 and incident.source_ip == "localhost":
+            continue
+        serialized_payloads.append(serializer.serialize_incident(incident))
+        
+    return {
+        "message": f"Successfully parsed and correlated events into {len(serialized_payloads)} incidents.",
+        "incidents": serialized_payloads
+    }
+
+@app.post(
     "/analyze",
     summary="Analyze security logs",
     description="Accepts a list of raw security logs, processes them using the AI LangGraph agents, and creates a new incident if a threat is detected."
@@ -132,6 +189,87 @@ async def analyze_logs(request: AnalyzeRequest, db: Session = Depends(get_db)):
         "incident_id": incident.incident_id,
         "severity": incident.severity,
         "status": incident.status
+    }
+
+@app.post(
+    "/upload-and-analyze",
+    summary="Upload logs and run full AI analysis",
+    description="Upload raw log files. This route parses them, correlates incidents, and automatically triggers the LangGraph AI analysis for each detected incident."
+)
+async def upload_and_analyze(files: List[UploadFile] = File(...), db: Session = Depends(get_db)):
+    events = []
+    
+    with tempfile.TemporaryDirectory() as temp_dir:
+        for file in files:
+            file_path = os.path.join(temp_dir, file.filename)
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+                
+            # Determine parser based on filename
+            filename_lower = file.filename.lower()
+            try:
+                if "ssh" in filename_lower or "auth" in filename_lower:
+                    events.extend(list(SSHParser().parse(file_path)))
+                elif "access" in filename_lower or "apache" in filename_lower:
+                    events.extend(list(ApacheParser().parse(file_path)))
+                elif "bash" in filename_lower:
+                    events.extend(list(BashParser().parse(file_path)))
+                else:
+                    logger.warning(f"Unknown log type for file: {file.filename}")
+            except Exception as e:
+                logger.error(f"Error parsing file {file.filename}: {e}")
+                
+    if not events:
+        return {"message": "No events parsed from uploaded files.", "results": []}
+        
+    events = Normalizer().normalize(events)
+    incidents = Correlator().correlate(events)
+    incidents = TimelineBuilder().build(incidents)
+    serializer = Serializer()
+    
+    results = []
+    for incident_obj in incidents:
+        if len(incident_obj.events) < 2 and incident_obj.source_ip == "localhost":
+            continue
+            
+        payload = serializer.serialize_incident(incident_obj)
+        incident_id = str(uuid.uuid4())
+        
+        config = {"configurable": {"thread_id": incident_id}}
+        initial_state = {
+            "incident_id": incident_id,
+            "raw_logs": payload["events"]
+        }
+        
+        try:
+            final_state = await graph_app.ainvoke(initial_state, config=config)
+            
+            db_incident = db.query(Incident).filter(Incident.incident_id == incident_id).first()
+            if db_incident:
+                results.append({
+                    "incident_id": db_incident.incident_id,
+                    "severity": db_incident.severity,
+                    "status": db_incident.status
+                })
+            else:
+                severity = final_state.get("severity", "Unknown")
+                results.append({
+                    "incident_id": incident_id,
+                    "severity": severity,
+                    "status": "completed",
+                    "message": "No incident recorded or auto-resolved."
+                })
+        except Exception as e:
+            logger.error(f"Graph execution failed for {incident_id}: {e}")
+            results.append({
+                "incident_id": incident_id,
+                "status": "failed",
+                "error": str(e)
+            })
+            
+    return {
+        "message": f"Processed {len(results)} incidents.",
+        "results": results
     }
 
 @app.get(

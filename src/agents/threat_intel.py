@@ -50,7 +50,7 @@ async def threat_intel_node(state: State) -> Dict[str, Any]:
                     
                     # 1. Map to MITRE ATT&CK
                     try:
-                        mitre_res = await session.call_tool("map_mitre_attack", arguments={"behavior": t.threat})
+                        mitre_res = await session.call_tool("map_mitre_attack", arguments={"behavior": t.get("threat", "")})
                         if mitre_res.content:
                             mitre_data = json.loads(mitre_res.content[0].text)
                             enriched["mitre_tactic"] = mitre_data.get("tactic")
@@ -60,7 +60,7 @@ async def threat_intel_node(state: State) -> Dict[str, Any]:
                         
                     # 2. IP Reputation
                     try:
-                        ip_match = re.search(r'\d+\.\d+\.\d+\.\d+', t.details)
+                        ip_match = re.search(r'\d+\.\d+\.\d+\.\d+', t.get("details", ""))
                         if ip_match:
                             ip = ip_match.group()
                             ip_res = await session.call_tool("check_ip_reputation", arguments={"ip": ip})
@@ -74,7 +74,7 @@ async def threat_intel_node(state: State) -> Dict[str, Any]:
                             
                     # 3. Knowledge Base
                     try:
-                        kb_res = await session.call_tool("search_knowledge_base", arguments={"query": t.threat})
+                        kb_res = await session.call_tool("search_knowledge_base", arguments={"query": t.get("threat", "")})
                         if kb_res.content:
                             enriched["playbook_recommendation"] = kb_res.content[0].text
                     except Exception as e:

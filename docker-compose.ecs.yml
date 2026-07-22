@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  api:
+    image: 079520146039.dkr.ecr.ap-south-1.amazonaws.com/ai-defense:latest
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mcp-server
+    environment:
+      - MCP_SERVER_URL=http://mcp-server:8001/sse
+      - DATABASE_URL=${DATABASE_URL}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY}
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1024M
+    logging:
+      driver: awslogs
+      options:
+        awslogs-group: /ecs/cyber-defense-platform
+        awslogs-region: ap-south-1
+        awslogs-stream-prefix: api
+
+  mcp-server:
+    image: 079520146039.dkr.ecr.ap-south-1.amazonaws.com/ai-defense:latest
+    command: ["python", "src/mcp_server.py", "--transport", "sse", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    logging:
+      driver: awslogs
+      options:
+        awslogs-group: /ecs/cyber-defense-platform
+        awslogs-region: ap-south-1
+        awslogs-stream-prefix: mcp-server

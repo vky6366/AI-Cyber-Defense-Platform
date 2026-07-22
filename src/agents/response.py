@@ -50,7 +50,7 @@ Return concise action steps."""),
         chain = prompt | structured_llm
         
         try:
-            threats_str = "\n".join([f"- {t.threat} (Confidence: {t.confidence}): {t.details}" for t in threats])
+            threats_str = "\n".join([f"- {t.get('threat', '')} (Confidence: {t.get('confidence', 0.0)}): {t.get('details', '')}" for t in threats])
             result = chain.invoke({"severity": severity, "threats": threats_str})
             actions = result.actions
         except Exception as e:
@@ -72,7 +72,7 @@ Return concise action steps."""),
                 incident = Incident(
                     incident_id=incident_id,
                     severity=severity,
-                    threat_type=threats[0].threat if threats else "Unknown",
+                    threat_type=threats[0].get("threat", "Unknown") if threats else "Unknown",
                     status="pending_approval" if severity in ["Medium", "High", "Critical"] else "approved",
                     approved=(severity not in ["Medium", "High", "Critical"])
                 )
@@ -80,7 +80,10 @@ Return concise action steps."""),
                 db.commit()
                 
                 clean_logs = state.get("clean_logs", [])
-                ip_addr = clean_logs[0].ip if clean_logs else "Unknown"
+                ip_addr = "Unknown"
+                if clean_logs:
+                    first_log = clean_logs[0]
+                    ip_addr = first_log.get("ip", "Unknown") if isinstance(first_log, dict) else getattr(first_log, "ip", "Unknown")
                 
                 # Extract artifacts
                 from src.models import IncidentArtifact
@@ -88,10 +91,17 @@ Return concise action steps."""),
                 # 1. Extract Users from logs
                 users = set()
                 for log in clean_logs:
-                    if hasattr(log, "kwargs") and "user" in log.kwargs:
-                        users.add(log.kwargs["user"])
-                    elif hasattr(log, "user") and log.user:
-                        users.add(log.user)
+                    if isinstance(log, dict):
+                        kwargs = log.get("kwargs", {})
+                        if "user" in kwargs:
+                            users.add(kwargs["user"])
+                        elif "user" in log:
+                            users.add(log["user"])
+                    else:
+                        if hasattr(log, "kwargs") and "user" in log.kwargs:
+                            users.add(log.kwargs["user"])
+                        elif hasattr(log, "user") and log.user:
+                            users.add(log.user)
                 
                 for u in users:
                     db.add(IncidentArtifact(incident_id=incident_id, artifact_type="user", artifact_value=u))
@@ -105,15 +115,15 @@ Return concise action steps."""),
                     ti = ThreatIntelligence(
                         incident_id=incident_id,
                         ip_address=ip_addr,
-                        reputation=getattr(t, "ip_reputation", "Unknown") or "Unknown",
-                        mitre_tactic=getattr(t, "mitre_tactic", None),
-                        mitre_technique=getattr(t, "mitre_technique_id", None),
-                        cve=getattr(t, "cve", None)
+                        reputation=t.get("ip_reputation", "Unknown") or "Unknown",
+                        mitre_tactic=t.get("mitre_tactic", None),
+                        mitre_technique=t.get("mitre_technique_id", None),
+                        cve=t.get("cve", None)
                     )
                     db.add(ti)
                     
                     # Extract IPs from threat details
-                    details_ips = re.findall(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', t.details)
+                    details_ips = re.findall(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', t.get("details", ""))
                     for ip in details_ips:
                         ips.add(ip)
                         
