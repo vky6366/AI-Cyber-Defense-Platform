@@ -12,83 +12,97 @@
   <!-- AUTH -->
   <section id="auth-view" class="auth">
     <div class="auth-brand">
-      <div class="logo-mark">K</div>
-      <h1>Kavach <span class="accent">AI</span></h1>
-      <p class="tagline">The Tier-1 SOC analyst that shows its work.</p>
-      <ul class="feature-list">
-        <li><strong>Deterministic detections.</strong> Sigma-style rules decide what fires — never an LLM guessing.</li>
-        <li><strong>Evidence-backed reports.</strong> Every claim links back to the raw log line and MITRE technique.</li>
-        <li><strong>Human approval built in.</strong> Analysts approve or reject response actions with a full audit trail.</li>
-        <li><strong>MSSP-ready.</strong> Client sub-accounts, PDF/shareable reports, Slack/Teams alerts and API keys.</li>
-      </ul>
-      <p class="auth-foot"><a href="/">← Back to website</a></p>
+      <div class="auth-top">
+        <div class="brand-row">
+          <span class="logo-mark">K</span>
+          <span class="brand-name">KAVACH<em>AI</em></span>
+        </div>
+        <span class="auth-eyebrow">CONSOLE · TIER-1 SOC ANALYST</span>
+        <h1>Evidence-first triage<br />for teams that <em>show their work.</em></h1>
+        <p class="tagline">Deterministic detections, MITRE mapping and analyst-approved response — in one operator console.</p>
+        <ul class="feature-list">
+          <li><strong>Deterministic detections.</strong> Rules decide what fires, never an LLM guessing.</li>
+          <li><strong>Evidence-backed reports.</strong> Every claim links back to the raw log line.</li>
+          <li><strong>Human approval built in.</strong> Analysts approve or reject with a full audit trail.</li>
+          <li><strong>MSSP-ready.</strong> Client sub-accounts, PDF/share links and Slack/Teams alerts.</li>
+        </ul>
+        <p class="auth-foot"><a href="/">← Back to website</a></p>
+      </div>
     </div>
 
-    <div class="auth-card">
-      <div class="tabs">
-        <button id="tab-login" class="tab active" type="button">Sign in</button>
-        <button id="tab-signup" class="tab" type="button">Create account</button>
+    <div class="auth-side">
+      <div class="auth-card">
+        <div class="tabs">
+          <button id="tab-login" class="tab active" type="button">Sign in</button>
+          <button id="tab-signup" class="tab" type="button">Create account</button>
+        </div>
+
+        <form id="login-form" class="form" novalidate>
+          <label>Work email
+            <input id="login-email" type="email" autocomplete="username" required />
+          </label>
+          <label>Password
+            <input id="login-password" type="password" autocomplete="current-password" required />
+          </label>
+          <p class="form-error" id="login-error"></p>
+          <button class="btn primary wide" type="submit">Sign in</button>
+        </form>
+
+        <form id="signup-form" class="form hidden" novalidate>
+          <label>Organisation name
+            <input id="signup-org" type="text" minlength="2" maxlength="120" placeholder="Acme MSSP" required />
+          </label>
+          <label>Your name
+            <input id="signup-name" type="text" maxlength="120" required />
+          </label>
+          <label>Work email
+            <input id="signup-email" type="email" autocomplete="email" required />
+          </label>
+          <label>Password
+            <input id="signup-password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required />
+          </label>
+          <p class="form-error" id="signup-error"></p>
+          <button class="btn primary wide" type="submit">Create workspace</button>
+          <p class="hint">Pilot workspace: 200 incidents/month, 3 seats. No credit card required.</p>
+        </form>
+
+        <div id="signup-result" class="callout hidden">
+          <strong>Workspace ready.</strong>
+          <p>Your default API key (shown once — store it safely):</p>
+          <code id="new-api-key"></code>
+          <button class="btn primary wide" id="continue-to-app" type="button">Continue to dashboard</button>
+        </div>
       </div>
-
-      <form id="login-form" class="form" novalidate>
-        <label>Work email
-          <input id="login-email" type="email" autocomplete="username" required />
-        </label>
-        <label>Password
-          <input id="login-password" type="password" autocomplete="current-password" required />
-        </label>
-        <p class="form-error" id="login-error"></p>
-        <button class="btn primary wide" type="submit">Sign in</button>
-      </form>
-
-      <form id="signup-form" class="form hidden" novalidate>
-        <label>Organisation name
-          <input id="signup-org" type="text" minlength="2" maxlength="120" placeholder="Acme MSSP" required />
-        </label>
-        <label>Your name
-          <input id="signup-name" type="text" maxlength="120" required />
-        </label>
-        <label>Work email
-          <input id="signup-email" type="email" autocomplete="email" required />
-        </label>
-        <label>Password
-          <input id="signup-password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required />
-        </label>
-        <p class="form-error" id="signup-error"></p>
-        <button class="btn primary wide" type="submit">Create workspace</button>
-        <p class="hint">Pilot workspace: 200 incidents/month, 3 seats. No credit card required.</p>
-      </form>
-
-      <div id="signup-result" class="callout hidden">
-        <strong>Workspace ready.</strong>
-        <p>Your default API key (shown once — store it safely):</p>
-        <code id="new-api-key"></code>
-        <button class="btn primary wide" id="continue-to-app" type="button">Continue to dashboard</button>
-      </div>
+      <p class="auth-legal">Protected by rate-limited auth · JWT sessions · hashed API keys</p>
     </div>
   </section>
 
   <!-- APP -->
   <div id="app-view" class="app hidden">
     <aside class="sidebar">
-      <div class="brand-row">
-        <div class="logo-mark small">K</div>
-        <div>
-          <div class="brand-name">Kavach AI</div>
-          <div class="muted tiny">Tier-1 SOC analyst</div>
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="logo-mark small">K</div>
+          <div>
+            <div class="brand-name">KAVACH<em>AI</em></div>
+            <div class="muted tiny">Tier-1 SOC analyst</div>
+          </div>
         </div>
+        <nav class="nav">
+          <div class="nav-label">Triage</div>
+          <button class="nav-btn active" data-view="overview" type="button">Overview</button>
+          <button class="nav-btn" data-view="incidents" type="button">Incidents</button>
+          <button class="nav-btn" data-view="clients" type="button">Clients</button>
+          <div class="nav-label">Configure</div>
+          <button class="nav-btn" data-view="tuning" type="button">Tuning</button>
+          <button class="nav-btn" data-view="notifications" type="button">Alerts</button>
+          <div class="nav-label">Workspace</div>
+          <button class="nav-btn" data-view="api-keys" type="button">API keys</button>
+          <button class="nav-btn" data-view="team" type="button">Team</button>
+          <button class="nav-btn" data-view="leads" id="nav-leads" type="button">Leads</button>
+          <button class="nav-btn" data-view="audit" id="nav-audit" type="button">Audit log</button>
+        </nav>
       </div>
-      <nav class="nav">
-        <button class="nav-btn active" data-view="overview" type="button">Overview</button>
-        <button class="nav-btn" data-view="incidents" type="button">Incidents</button>
-        <button class="nav-btn" data-view="clients" type="button">Clients</button>
-        <button class="nav-btn" data-view="tuning" type="button">Tuning</button>
-        <button class="nav-btn" data-view="notifications" type="button">Alerts</button>
-        <button class="nav-btn" data-view="api-keys" type="button">API keys</button>
-        <button class="nav-btn" data-view="team" type="button">Team</button>
-        <button class="nav-btn" data-view="leads" id="nav-leads" type="button">Leads</button>
-        <button class="nav-btn" data-view="audit" id="nav-audit" type="button">Audit log</button>
-      </nav>
       <div class="sidebar-footer">
         <div id="org-name" class="org-name"></div>
         <div id="user-line" class="muted tiny"></div>
@@ -98,7 +112,10 @@
 
     <main class="main">
       <header class="topbar">
-        <h1 id="view-title">Overview</h1>
+        <div>
+          <div class="page-kicker">KAVACH CONSOLE</div>
+          <h1 id="view-title">Overview</h1>
+        </div>
         <div class="usage-chip" id="usage-chip">Loading usage…</div>
       </header>
 
@@ -353,7 +370,7 @@
   <div id="incident-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="im-title">
     <div class="modal-card">
       <header class="modal-head">
-        <div>
+        <div class="modal-head-main">
           <h2 id="im-title"></h2>
           <div id="im-meta" class="meta-row"></div>
           <div class="modal-tools">

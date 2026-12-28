@@ -121,42 +121,50 @@ def markdown_to_html(markdown: str) -> str:
 
 
 _PAGE_CSS = """
-  :root { --bg:#0b1020; --panel:#121a36; --line:#25315e; --text:#e8edff; --muted:#98a4cc; --accent:#6c8cff; --teal:#3dd6a3; }
+  :root { --paper:#f4f1ea; --paper-2:#ebe7dd; --ink:#111214; --ink-2:#2b2d31; --muted:#666a73; --line:#d5d0c3;
+          --line-2:#bdb7a7; --signal:#e0471b; --serif:Georgia,'Iowan Old Style','Times New Roman',serif;
+          --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+          --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; }
   * { box-sizing: border-box; }
-  body { margin:0; background:radial-gradient(1100px 650px at 12% -10%, #1b2a5e 0%, #0b1020 58%) fixed; color:var(--text);
-         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height:1.55; }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 26px 20px 60px; }
-  .top { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:-0.01em; font-size:18px; }
-  .logo { width:34px; height:34px; border-radius:9px; display:grid; place-items:center; color:#06101f; font-family:ui-monospace,monospace;
-          background:linear-gradient(135deg,#5b7cff,#3dd6a3); font-weight:800; }
-  .btn { display:inline-block; padding:9px 16px; border-radius:9px; font-weight:700; text-decoration:none; font-size:14px;
-         background:linear-gradient(135deg,#5b7cff,#6c5cff); color:#fff; border:1px solid transparent; }
-  .btn.alt { background:transparent; border-color:var(--line); color:var(--text); }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:24px 26px; box-shadow:0 24px 60px rgba(0,0,0,0.35); }
-  .banner { background:rgba(108,140,255,0.1); border:1px solid rgba(108,140,255,0.3); border-radius:10px; padding:10px 14px;
-            font-size:13px; color:#c7d2ff; margin-bottom:16px; }
-  .client { color:var(--teal); font-weight:700; }
-  h1 { font-size:26px; line-height:1.15; margin:0 0 6px; }
-  .report h2 { font-size:19px; margin:22px 0 8px; padding-bottom:6px; border-bottom:1px solid var(--line); }
-  .report h3 { font-size:15px; margin:16px 0 6px; }
-  .report p { margin:8px 0; color:#d5ddf8; }
-  .report ul, .report ol { padding-left:22px; margin:8px 0; }
-  .report li { margin:4px 0; color:#d5ddf8; }
-  .report code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px; background:rgba(108,140,255,0.14);
-                 border:1px solid rgba(108,140,255,0.28); padding:1px 5px; border-radius:5px; }
-  .report pre { background:#0a1128; border:1px solid var(--line); padding:12px; border-radius:9px; overflow-x:auto; }
-  .report pre code { background:transparent; border:none; padding:0; }
-  .report hr { border:none; border-top:1px solid var(--line); margin:20px 0; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); line-height:1.6; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 28px 24px 64px; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; padding-bottom:18px; border-bottom:1px solid var(--line); margin-bottom:26px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:0.16em; font-size:12.5px; color:var(--ink); }
+  .logo { width:30px; height:30px; border-radius:4px; display:grid; place-items:center; background:var(--ink); color:var(--paper);
+          font-family:var(--serif); font-weight:700; font-size:17px; letter-spacing:0; }
+  .top-right { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .top-meta { font-family:var(--mono); font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .btn { display:inline-flex; align-items:center; gap:7px; height:38px; padding:0 16px; border-radius:6px; font-weight:600; text-decoration:none; font-size:13.5px;
+         background:var(--ink); color:var(--paper); border:1px solid var(--ink); }
+  .btn:hover { background:#000; }
+  .card { background:#fbfaf6; border:1px solid var(--ink); border-radius:10px; padding:28px 30px 26px; box-shadow:12px 12px 0 rgba(17,18,20,0.92); }
+  .banner { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:18px;
+            font-family:var(--mono); font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .client { color:var(--signal); font-weight:600; letter-spacing:0.06em; }
+  h1 { font-family:var(--serif); font-weight:400; font-size:clamp(26px,3.2vw,38px); line-height:1.1; letter-spacing:-0.02em; margin:0 0 8px; }
+  .report { margin-top: 8px; }
+  .report h2 { font-family:var(--serif); font-weight:400; font-size:24px; letter-spacing:-0.02em; margin:30px 0 10px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+  .report h3 { font-family:var(--sans); font-weight:600; font-size:15px; letter-spacing:-0.01em; margin:20px 0 6px; }
+  .report p { margin:9px 0; color:var(--ink-2); font-size:14.5px; }
+  .report ul, .report ol { padding-left:22px; margin:9px 0; }
+  .report li { margin:5px 0; color:var(--ink-2); font-size:14.5px; }
+  .report li::marker { color:var(--signal); font-family:var(--mono); font-size:12px; }
+  .report code { font-family:var(--mono); font-size:12px; background:var(--paper-2); border:1px solid var(--line); padding:1px 5px; border-radius:4px; color:#8a2b0d; }
+  .report pre { background:var(--paper-2); border:1px solid var(--line); padding:12px 14px; border-radius:7px; overflow-x:auto; }
+  .report pre code { background:transparent; border:none; padding:0; color:var(--ink-2); }
+  .report hr { border:none; border-top:1px solid var(--line); margin:22px 0; }
   .report em { color:var(--muted); }
   .table-wrap { overflow-x:auto; }
-  .report table { width:100%; border-collapse:collapse; font-size:12.5px; margin:10px 0; }
-  .report th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:0.04em; padding:8px 10px;
-               border-bottom:1px solid var(--line); white-space:nowrap; }
-  .report td { padding:8px 10px; border-bottom:1px solid rgba(37,49,94,0.6); vertical-align:top; }
-  .foot { margin-top:22px; color:var(--muted); font-size:12px; text-align:center; }
-  .error { text-align:center; padding:60px 20px; }
-  a { color:var(--accent); }
+  .report table { width:100%; border-collapse:collapse; font-size:12.5px; margin:12px 0; }
+  .report th { text-align:left; color:var(--muted); font-family:var(--mono); font-weight:500; font-size:10px; text-transform:uppercase; letter-spacing:0.09em; padding:9px 10px;
+               border-bottom:1px solid var(--ink); white-space:nowrap; }
+  .report td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:var(--ink-2); }
+  .foot { margin-top:28px; color:var(--muted); font-family:var(--mono); font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase; text-align:center; }
+  .error { text-align:center; padding:64px 24px; }
+  .error .brand { justify-content:center; margin-bottom:20px; letter-spacing:0.16em; }
+  .error h1 { margin-bottom:8px; }
+  .error p { color:var(--muted); margin:0; }
+  a { color:var(--signal); }
 """
 
 
@@ -171,7 +179,7 @@ def render_share_page(
 ) -> str:
     share_prefix = f"{base_url}/share/{token}"
     client_label = (
-        f'<span class="client">Prepared for {_esc(client_name)}</span> &nbsp;·&nbsp; ' if client_name else ""
+        f'<span class="client">Prepared for {_esc(client_name)}</span>' if client_name else ""
     )
     return f"""<!doctype html>
 <html lang="en">
@@ -185,19 +193,20 @@ def render_share_page(
 <body>
 <div class="wrap">
   <div class="top">
-    <div class="brand"><span class="logo">K</span> Kavach AI</div>
-    <div>
+    <div class="brand"><span class="logo">K</span> KAVACH AI</div>
+    <div class="top-right">
+      <span class="top-meta">Confidential · shared report</span>
       <a class="btn" href="{_esc(share_prefix)}/pdf">Download PDF</a>
     </div>
   </div>
   <div class="card">
-    <div class="banner">{client_label}Prepared by <strong>{_esc(org_name)}</strong> · Shared read-only link · Confidential</div>
+    <div class="banner">{client_label}<span>Prepared by <strong>{_esc(org_name)}</strong></span><span>Read-only link</span></div>
     <h1>{_esc(incident.title)}</h1>
     <div class="report">
       {markdown_to_html(report_markdown)}
     </div>
   </div>
-  <div class="foot">Confidential report shared via Kavach AI · evidence-backed, deterministically detected.</div>
+  <div class="foot">Confidential report shared via Kavach AI — evidence-backed, deterministically detected.</div>
 </div>
 </body>
 </html>"""
@@ -207,5 +216,5 @@ def render_error_page(title: str, message: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" /><title>{_esc(title)}</title><style>{_PAGE_CSS}</style></head>
-<body><div class="wrap"><div class="card error"><div class="brand" style="justify-content:center;margin-bottom:14px;"><span class="logo">K</span> Kavach AI</div>
-<h1>{_esc(title)}</h1><p style="color:var(--muted)">{_esc(message)}</p></div></div></body></html>"""
+<body><div class="wrap"><div class="card error"><div class="brand"><span class="logo">K</span> KAVACH AI</div>
+<h1>{_esc(title)}</h1><p>{_esc(message)}</p></div></div></body></html>"""
