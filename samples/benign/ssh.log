@@ -1,0 +1,4 @@
+Jul 12 09:01:12 web-01 sshd[1011]: Accepted publickey for deploy from 192.0.2.10 port 44212 ssh2
+Jul 12 09:15:40 web-01 sshd[1042]: Failed password for invalid user test from 198.51.100.90 port 39012 ssh2
+Jul 12 10:02:03 web-01 sshd[1101]: Accepted publickey for deploy from 192.0.2.10 port 44310 ssh2
+Jul 12 11:22:19 web-01 sshd[1205]: Accepted password for ops from 192.0.2.11 port 52110 ssh2

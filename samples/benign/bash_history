@@ -1,0 +1,4 @@
+ls -la /var/www
+systemctl status nginx
+tail -n 100 /var/log/nginx/access.log
+df -h
