@@ -19,6 +19,9 @@ for suffix in ("", "-wal", "-shm"):
 os.environ["DATABASE_URL"] = f"sqlite:///{_DB_FILE.as_posix()}"
 os.environ["JWT_SECRET"] = "unit-test-secret-key-0123456789abcdef"
 os.environ["KAVACH_ENV"] = "test"
+os.environ["PLATFORM_ADMIN_EMAILS"] = "admin@kavach.test"
+os.environ["AUTH_RATE_LIMIT"] = "100000"
+os.environ["AUTH_RATE_WINDOW"] = "1"
 for key in ("LLM_API_KEY", "OPENAI_API_KEY", "ABUSEIPDB_API_KEY", "CORS_ORIGINS"):
     os.environ.pop(key, None)
 

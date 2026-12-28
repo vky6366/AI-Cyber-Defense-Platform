@@ -13,11 +13,27 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.enrich import enrich_ips
 from app.llm import draft_analyst_summary
-from app.models import Incident, IncidentEvent, Organization, Usage
+from app.models import (
+    Client,
+    CustomRule,
+    Incident,
+    IncidentEvent,
+    Organization,
+    Suppression,
+    Usage,
+)
+from app.notify import dispatch_notifications
 from app.parsers import ParsedEvent
 from app.playbooks import actions_for_techniques
 from app.report import event_detail, render_report
-from app.rules import Finding, SEVERITY_ORDER, evaluate_rules, get_rules
+from app.rules import (
+    Finding,
+    SEVERITY_ORDER,
+    apply_suppressions,
+    evaluate_rules,
+    get_rules,
+    parse_custom_rules_yaml,
+)
 from app.security import Principal
 from app.utils import audit, iso_utc
 
@@ -119,6 +135,28 @@ def _get_usage(db: Session, org_id: str) -> Usage:
     return usage
 
 
+def _load_org_rules(db: Session, org_id: str) -> list:
+    """Built-in rules plus the organisation's enabled custom rule packs."""
+    rules = list(get_rules())
+    custom_rows = db.scalars(
+        select(CustomRule).where(CustomRule.org_id == org_id, CustomRule.enabled.is_(True))
+    ).all()
+    for row in custom_rows:
+        try:
+            rules.extend(parse_custom_rules_yaml(row.yaml_text))
+        except Exception as exc:  # pragma: no cover - already validated on save
+            logger.warning("Skipping invalid custom rule pack %s: %s", row.id, exc)
+    return rules
+
+
+def _load_org_suppressions(db: Session, org_id: str) -> list[Suppression]:
+    return list(
+        db.scalars(
+            select(Suppression).where(Suppression.org_id == org_id, Suppression.enabled.is_(True))
+        ).all()
+    )
+
+
 async def run_pipeline(
     db: Session,
     *,
@@ -127,14 +165,16 @@ async def run_pipeline(
     events: list[ParsedEvent],
     source_name: str,
     formats: Optional[list[str]] = None,
+    client: Optional[Client] = None,
 ) -> PipelineResult:
     stats = PipelineStats(events_parsed=len(events), formats=formats or [])
     if len(events) > settings.max_events_per_ingest:
         raise TooManyEvents()
 
-    rules = list(get_rules())
+    rules = _load_org_rules(db, org.id)
     stats.rules_evaluated = len(rules)
     findings = evaluate_rules(events, rules)
+    findings = apply_suppressions(findings, _load_org_suppressions(db, org.id))
     grouped = correlate(findings)
 
     usage = _get_usage(db, org.id)
@@ -150,6 +190,7 @@ async def run_pipeline(
             group_findings=group_findings,
             source_name=source_name,
             usage=usage,
+            client=client,
         )
         created.append(incident)
         stats.llm_used = stats.llm_used or bool(incident.ai_summary)
@@ -158,6 +199,11 @@ async def run_pipeline(
     if events:
         usage.events_ingested += len(events)
     usage.updated_at = datetime.now(timezone.utc)
+
+    try:
+        await dispatch_notifications(db, org=org, incidents=created)
+    except Exception as exc:  # pragma: no cover - notifications must never break ingest
+        logger.warning("Notification dispatch failed: %s", exc)
 
     audit(
         db,
@@ -186,6 +232,7 @@ async def _build_incident(
     group_findings: list[Finding],
     source_name: str,
     usage: Usage,
+    client: Optional[Client] = None,
 ) -> Incident:
     group_findings = sorted(
         group_findings, key=lambda f: (-SEVERITY_ORDER.get(f.severity, 0), -f.confidence, f.rule_id)
@@ -230,6 +277,7 @@ async def _build_incident(
 
     incident = Incident(
         org_id=org.id,
+        client_id=client.id if client is not None else None,
         title=title[:255],
         threat_type=top.title[:160],
         severity=severity,
@@ -245,6 +293,8 @@ async def _build_incident(
         executive_summary="",
         report_markdown="",
     )
+    if client is not None:
+        incident.client = client
     db.add(incident)
     db.flush()
 
@@ -368,6 +418,7 @@ async def _build_incident(
         recommended_actions=recommended_actions,
         ai_summary=ai_summary,
         source_name=source_name,
+        client_name=client.name if client is not None else None,
     )
 
     incident.risk_score = risk_score

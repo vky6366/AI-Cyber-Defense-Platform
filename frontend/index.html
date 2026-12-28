@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kavach AI — Evidence-first Tier-1 SOC analyst</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <title>Kavach AI — Console</title>
+  <link rel="stylesheet" href="/app/styles.css" />
 </head>
 <body>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -19,9 +19,9 @@
         <li><strong>Deterministic detections.</strong> Sigma-style rules decide what fires — never an LLM guessing.</li>
         <li><strong>Evidence-backed reports.</strong> Every claim links back to the raw log line and MITRE technique.</li>
         <li><strong>Human approval built in.</strong> Analysts approve or reject response actions with a full audit trail.</li>
-        <li><strong>MSSP-ready.</strong> Multi-tenant workspaces and API keys from day one.</li>
+        <li><strong>MSSP-ready.</strong> Client sub-accounts, PDF/shareable reports, Slack/Teams alerts and API keys.</li>
       </ul>
-      <p class="auth-foot">Built for MSSPs and SMB security teams.</p>
+      <p class="auth-foot"><a href="/">← Back to website</a></p>
     </div>
 
     <div class="auth-card">
@@ -81,8 +81,12 @@
       <nav class="nav">
         <button class="nav-btn active" data-view="overview" type="button">Overview</button>
         <button class="nav-btn" data-view="incidents" type="button">Incidents</button>
+        <button class="nav-btn" data-view="clients" type="button">Clients</button>
+        <button class="nav-btn" data-view="tuning" type="button">Tuning</button>
+        <button class="nav-btn" data-view="notifications" type="button">Alerts</button>
         <button class="nav-btn" data-view="api-keys" type="button">API keys</button>
         <button class="nav-btn" data-view="team" type="button">Team</button>
+        <button class="nav-btn" data-view="leads" id="nav-leads" type="button">Leads</button>
         <button class="nav-btn" data-view="audit" id="nav-audit" type="button">Audit log</button>
       </nav>
       <div class="sidebar-footer">
@@ -130,6 +134,11 @@
               <p class="muted">SSH auth.log, Apache/Nginx access.log, bash history or JSON logs. Each upload is isolated to your workspace.</p>
             </div>
           </div>
+          <div class="form-row">
+            <label class="inline-label">Attribute to client (optional)
+              <select id="ingest-client"><option value="">— Unassigned / internal —</option></select>
+            </label>
+          </div>
           <div id="dropzone" class="dropzone">
             <input id="file-input" type="file" multiple accept=".log,.txt,.json,.bash_history,history" />
             <p class="dropzone-hint">Drag files here or click to choose</p>
@@ -170,17 +179,115 @@
             <option value="open">Open</option>
             <option value="closed">Closed</option>
           </select>
+          <select id="filter-client" aria-label="Filter by client">
+            <option value="">All clients</option>
+          </select>
           <button id="refresh-incidents" class="btn small" type="button">Refresh</button>
           <span class="muted" id="incidents-count"></span>
         </div>
         <div id="incidents-list" class="incident-list"></div>
       </section>
 
+      <!-- CLIENTS -->
+      <section id="view-clients" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>End clients</h2>
+              <p class="muted">MSSPs: create one entry per end client. Incidents, reports, PDFs and share links are scoped and branded per client.</p>
+            </div>
+          </div>
+          <form id="client-form" class="inline-form">
+            <input id="client-name" type="text" maxlength="160" placeholder="Client name (e.g. Acme Finance)" required />
+            <input id="client-email" type="email" maxlength="255" placeholder="Contact email (optional)" />
+            <button class="btn primary" type="submit">Add client</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your clients</h2></div>
+          <div id="clients-table"></div>
+        </div>
+      </section>
+
+      <!-- TUNING -->
+      <section id="view-tuning" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Suppressions (allowlist)</h2>
+              <p class="muted">Suppress a finding when every matched event matches this rule — e.g. a known scanner IP or an internal health-check path.</p>
+            </div>
+          </div>
+          <form id="suppression-form" class="inline-form wrap-form">
+            <input id="sup-name" type="text" maxlength="160" placeholder="Name (e.g. Known scanner 10.0.0.5)" required />
+            <input id="sup-rule" type="text" maxlength="24" placeholder="Rule ID (blank = all, e.g. KVC-001)" />
+            <select id="sup-field" aria-label="Field">
+              <option value="source_ip">source_ip</option>
+              <option value="path">path</option>
+              <option value="command">command</option>
+              <option value="raw">raw log</option>
+            </select>
+            <select id="sup-match" aria-label="Match type">
+              <option value="exact">exact</option>
+              <option value="regex">regex</option>
+            </select>
+            <input id="sup-value" type="text" maxlength="600" placeholder="Value or regex" required />
+            <button class="btn primary" type="submit">Add suppression</button>
+          </form>
+          <div id="suppressions-table"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Custom detection rules</h2>
+              <p class="muted">Add your own YAML rules (IDs must start with <code>CUS-</code>). Rule kinds: <code>match</code>, <code>threshold</code>, <code>sequence</code>.</p>
+            </div>
+          </div>
+          <form id="rule-form" class="rule-form">
+            <input id="rule-name" type="text" maxlength="120" placeholder="Rule pack name" required />
+            <textarea id="rule-yaml" rows="9" spellcheck="false" placeholder="- id: CUS-001&#10;  title: Custom whoami detection&#10;  description: Detects interactive whoami execution.&#10;  severity: Medium&#10;  confidence: 0.7&#10;  tactic: Discovery&#10;  technique: T1033&#10;  technique_name: System Owner/User Discovery&#10;  kind: match&#10;  where:&#10;    event_type: command_execution&#10;    command_regex: '(?i)^whoami$'&#10;  group_by: [source_ip]"></textarea>
+            <button class="btn primary" type="submit">Save rule pack</button>
+          </form>
+          <div id="custom-rules-list"></div>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS -->
+      <section id="view-notifications" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Notification channels</h2>
+              <p class="muted">Alert Slack, Microsoft Teams, a generic webhook or email when incidents are created. Webhook URLs must be https and resolve to public addresses. Email requires SMTP to be configured on the server.</p>
+            </div>
+          </div>
+          <form id="notify-form" class="inline-form wrap-form">
+            <input id="notify-name" type="text" maxlength="120" placeholder="Name (e.g. SOC Slack #alerts)" required />
+            <select id="notify-kind" aria-label="Channel type">
+              <option value="slack">Slack</option>
+              <option value="teams">Microsoft Teams</option>
+              <option value="webhook">Generic webhook</option>
+              <option value="email">Email</option>
+            </select>
+            <input id="notify-target" type="text" maxlength="500" placeholder="https://hooks.slack.com/services/… or soc@client.com" required />
+            <select id="notify-sev" aria-label="Minimum severity">
+              <option value="Critical">Critical only</option>
+              <option value="High" selected>High and above</option>
+              <option value="Medium">Medium and above</option>
+              <option value="Low">All incidents</option>
+            </select>
+            <button class="btn primary" type="submit">Add channel</button>
+          </form>
+          <div id="notifications-table"></div>
+        </div>
+      </section>
+
       <!-- API KEYS -->
       <section id="view-api-keys" class="view hidden">
         <div class="card">
           <div class="card-head"><h2>Create API key</h2></div>
-          <p class="muted">Use API keys to push logs from your SIEM, scripts or SOAR playbooks via <code>POST /api/v1/ingest</code> or <code>POST /api/v1/ingest/json</code>.</p>
+          <p class="muted">Use API keys to push logs from your SIEM, scripts or SOAR playbooks via <code>POST /api/v1/ingest</code>, <code>/ingest/json</code>, <code>/ingest/syslog</code>, <code>/ingest/wazuh</code> or <code>/ingest/elastic</code>.</p>
           <form id="apikey-form" class="inline-form">
             <input id="apikey-name" type="text" maxlength="120" placeholder="e.g. Wazuh forwarder" required />
             <button class="btn primary" type="submit">Create key</button>
@@ -219,6 +326,19 @@
         </div>
       </section>
 
+      <!-- LEADS -->
+      <section id="view-leads" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Website demo requests</h2>
+              <p class="muted">Leads submitted through the "Book a demo" form on the website.</p>
+            </div>
+          </div>
+          <div id="leads-table"></div>
+        </div>
+      </section>
+
       <!-- AUDIT -->
       <section id="view-audit" class="view hidden">
         <div class="card">
@@ -236,6 +356,16 @@
         <div>
           <h2 id="im-title"></h2>
           <div id="im-meta" class="meta-row"></div>
+          <div class="modal-tools">
+            <button id="im-pdf" class="btn small" type="button">Download PDF</button>
+            <select id="im-share-expiry" aria-label="Share link expiry">
+              <option value="1">1 day link</option>
+              <option value="7" selected>7 day link</option>
+              <option value="30">30 day link</option>
+            </select>
+            <button id="im-share" class="btn small" type="button">Create share link</button>
+          </div>
+          <div id="im-share-result" class="callout hidden"></div>
         </div>
         <button id="im-close" class="btn ghost small" type="button">Close</button>
       </header>
@@ -250,6 +380,6 @@
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app/app.js"></script>
 </body>
 </html>

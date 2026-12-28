@@ -24,10 +24,18 @@ services:
       DATABASE_URL: postgresql+psycopg://kavach:${POSTGRES_PASSWORD:-kavach_dev_password}@db:5432/kavach
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-0123456789abcdef}
       KAVACH_ENV: ${KAVACH_ENV:-prod}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
       LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
     restart: unless-stopped
     read_only: true

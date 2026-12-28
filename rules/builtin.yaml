@@ -171,3 +171,32 @@ rules:
       event_type: command_execution
       command_regex: '(?i)(crontab\s+-[er]|@reboot\b|echo\s+[^\n]*>>\s*\S*(authorized_keys|/etc/cron|/etc/rc\.local)|systemctl\s+enable\b|update-rc\.d\b|/etc/systemd/system/\S+\.service)'
     group_by: [source_ip]
+
+  - id: KVC-012
+    title: Cloud Identity Persistence or Privilege Escalation
+    description: Suspicious AWS CloudTrail IAM or logging configuration change (access key creation, policy attachment, trail tampering) that may indicate persistence or defense evasion.
+    severity: High
+    confidence: 0.8
+    tactic: Persistence
+    technique: T1098
+    technique_name: Account Manipulation
+    kind: match
+    where:
+      event_type: cloud_audit
+      meta_in:
+        event_name: [CreateAccessKey, CreateLoginProfile, CreateUser, AttachUserPolicy, PutUserPolicy, AttachRolePolicy, PutRolePolicy, UpdateAssumeRolePolicy, DeleteTrail, StopLogging, DeleteDetections]
+    group_by: [username]
+
+  - id: KVC-013
+    title: Suspicious PowerShell Execution
+    description: PowerShell launched with encoded commands, download-and-execute or credential-access patterns.
+    severity: High
+    confidence: 0.85
+    tactic: Execution
+    technique: T1059.001
+    technique_name: PowerShell
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(powershell(\.exe)?\s+([^\n]*\s+)?(-enc|-encodedcommand|-e)\s+[A-Za-z0-9+/=]{16,}|invoke-expression|\biex\s*\(|downloadstring\(|frombase64string|invoke-mimikatz|amsiutils)'
+    group_by: [source_ip]

@@ -129,7 +129,56 @@ Internet ──► ALB/CloudFront (TLS) ──► FastAPI container(s) ──►
 - **Accuracy flywheel.** Analyst approve/reject + editable notes + thumbs-up/down feed a labeled corpus; nightly eval runs precision/recall on real incidents; rule tuning; false-positive suppression per tenant.
 - **SOC 2 Type II + ISO 27001**, pen test, SBOM, vulnerability disclosure, sub-processor list and DPAs (India DPDP Act 2023, GDPR).
 
-## 7. Non-goals (for now)
+## 7. v0.3 — sellable product layer
+
+The v0.2 pipeline above is unchanged in its core; v0.3 adds the pieces a paying MSSP/SMB needs before a demo.
+
+### 7.1 Website + console split
+- `GET /` serves `website/` — marketing site (problem, product, how it works, pricing, security, FAQ, demo-request form). Zero external scripts/fonts, CSP-compatible.
+- `GET /app/` serves `frontend/` — the authenticated console (signup is linked from the site via `/app/?signup=1`).
+- `POST /api/v1/leads` stores demo requests (public, rate-limited). `GET /api/v1/leads` is restricted to operator emails in `PLATFORM_ADMIN_EMAILS`.
+
+### 7.2 MSSP client sub-accounts
+- `clients` table (`org_id`, name, contact_email, notes, is_active). `incidents.client_id` nullable FK.
+- Ingestion endpoints accept `client_id` (form field, JSON body or query param) and validate tenant ownership. Archived clients reject new logs (`422`).
+- Incident list supports `?client_id=`; reports, PDFs, share pages include "Client: X" and the client name in executive metadata.
+- Console: Clients view (add/archive/restore), client dropdown on ingest, client filter on incidents, client badge on incident rows.
+
+### 7.3 Report distribution
+- **PDF** (`GET /api/v1/incidents/{id}/report.pdf`, `app/pdf.py`): fpdf2, A4, header band, metadata, executive summary, detections, timeline, intel, MITRE, actions, AI draft, human approval. No system font dependencies (core Helvetica + latin-1 fallback).
+- **Share links** (`share_links` table): `POST /api/v1/incidents/{id}/share {expires_in_days}` returns a random 256-bit token once; only its SHA-256 hash is stored. `GET /share/{token}` renders a standalone read-only HTML page (`default-src 'none'` CSP, `noindex`, escaped Markdown via `app/share_page.py`); `GET /share/{token}/pdf` serves the PDF. Links expire automatically, can be revoked, and track `view_count` / `last_viewed_at`.
+
+### 7.4 Alerts (`app/notify.py`)
+- `notification_channels` table: kind `slack | teams | webhook | email`, target, `min_severity`, `enabled`, `last_status`, `last_notified_at`.
+- After incidents are built, `dispatch_notifications` sends each incident to matching channels. Delivery failures never fail ingestion.
+- SSRF guard: webhook targets must be HTTPS, not localhost/`.local`/`.internal`, and must resolve only to public IPs (`ensure_safe_resolution`); redirects disabled; 6s timeout.
+- Email delivery uses SMTP (`SMTP_*` env); if unconfigured, the channel records `smtp_not_configured`.
+
+### 7.5 Connectors & new sources
+| Endpoint / parser | Normalises |
+|---|---|
+| `POST /api/v1/ingest/syslog` | Mixed newline stream of SSH, web and JSON lines (`parse_mixed_lines`) |
+| `POST /api/v1/ingest/wazuh` | Wazuh alert JSON (single, list or `{"alerts": [...]}`); parses `full_log`, falls back to rule description mapping; attaches `wazuh_rule_id/level/description` |
+| `POST /api/v1/ingest/elastic` | Elasticsearch/OpenSearch hits (`hits.hits[]._source`), including ECS fields (`source.ip`, `user.name`, `process.command_line`, `url.path`, `http.response.status_code`, `event.code`) |
+| JSON parser | Windows Event IDs 4625/4624/4688/4672/Sysmon 1, `CommandLine`, `IpAddress`, `TargetUserName`, `Computer`; AWS CloudTrail (`eventSource`/`eventName`, `ConsoleLogin` → success/failure, other audit events → `cloud_audit` with `meta.event_name`) |
+
+New built-in rules: **KVC-012** Cloud Identity Persistence/Evasion (`T1098`, driven by `meta_in.event_name`) and **KVC-013** Suspicious PowerShell (`T1059.001`). Total 13 rules / 12 techniques; eval set is 16 cases.
+
+### 7.6 Tuning
+- `suppressions` table: per-tenant allowlist (`rule_id` optional, `field` ∈ source_ip/path/command/raw, `match_type` exact|regex, optional `expires_in_days`). Applied after rule evaluation: a finding is dropped only when **every** evidence event matches an active suppression.
+- `custom_rules` table: tenant YAML rule packs validated on save (`parse_custom_rules_yaml`): required fields, regex compilation, kind-specific conditions, `CUS-` id prefix, max 25 rules / 20 KB, id collision checks. Enabled packs are merged with built-in rules per ingest.
+- Suppressions and custom rules are org-scoped, audited (`suppression.created`, `custom_rule.created`, …), and never visible to other tenants.
+
+### 7.7 Schema evolution
+`ensure_schema()` runs after `create_all()` on startup and adds known additive columns (e.g. `incidents.client_id`) to existing SQLite/Postgres databases, so v0.2 installs upgrade in place.
+
+### 7.8 Remaining roadmap items (next)
+- Billing checkout (Stripe/Razorpay) + plan upgrade self-serve flow; invoice/usage emails.
+- Password reset via email, email verification, change-password UI.
+- Async job queue + workers, Redis rate limiter, S3 evidence storage (Phase 2 above).
+- SSO/SAML, MFA, SCIM; SOC 2 Type I; external pen test.
+
+## 8. Non-goals (for now)
 
 - Being a full SIEM/log store (we integrate, we don't replace Splunk/Elastic/Sentinel).
 - Autonomous response execution in customer environments. Kavach recommends and gates actions; automated remediation (firewall block, host isolation) is a later, explicitly opt-in, per-integration feature.

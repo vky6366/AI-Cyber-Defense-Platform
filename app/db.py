@@ -43,3 +43,25 @@ def init_db() -> None:
     import app.models  # noqa: F401  (register mappers)
 
     Base.metadata.create_all(bind=engine)
+    ensure_schema()
+
+
+# Tiny forward-compatible migrations for databases created by earlier versions.
+_ADDITIVE_COLUMNS = [
+    ("incidents", "client_id", "VARCHAR(36)"),
+    ("incidents", "ai_summary", "TEXT"),
+]
+
+
+def ensure_schema() -> None:
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    for table, column, ddl_type in _ADDITIVE_COLUMNS:
+        if table not in existing_tables:
+            continue
+        columns = {col["name"] for col in inspector.get_columns(table)}
+        if column not in columns:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))

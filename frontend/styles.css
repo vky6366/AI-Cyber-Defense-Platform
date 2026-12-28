@@ -225,6 +225,25 @@ tr:last-child td { border-bottom: none; }
 .raw-evidence summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .raw-line { background: #0b1228; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; margin: 6px 0; color: #c9d4f5; }
 
+/* new: forms, modal tools, tuning, notifications */
+.form-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.inline-label { flex-direction: column; min-width: 240px; max-width: 360px; flex: 1; }
+.wrap-form { flex-wrap: wrap; }
+.wrap-form input, .wrap-form select { min-width: 160px; flex: 1 1 170px; }
+.rule-form { display: grid; gap: 10px; margin-top: 12px; margin-bottom: 16px; }
+.rule-form textarea { width: 100%; }
+.rule-pack { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: #0f1732; }
+.rule-pack-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rule-pack-head .btn { margin-left: auto; }
+.rule-pack details { margin-top: 8px; }
+.rule-pack summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; }
+.modal-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.modal-tools select { width: auto; padding: 5px 8px; font-size: 12px; }
+#im-share-result { margin-top: 10px; }
+#im-share-result code { display: block; padding: 8px 10px; word-break: break-all; user-select: all; }
+#im-share-result .btn { justify-self: start; }
+.detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
 @media (max-width: 980px) {
   .auth { grid-template-columns: 1fr; gap: 24px; }
   .stat-grid { grid-template-columns: repeat(2, 1fr); }

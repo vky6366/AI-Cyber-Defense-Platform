@@ -35,6 +35,8 @@ def incident_summary(inc: Incident) -> dict[str, Any]:
     return {
         "id": inc.id,
         "title": inc.title,
+        "client_id": inc.client_id,
+        "client_name": inc.client.name if inc.client is not None else None,
         "threat_type": inc.threat_type,
         "severity": inc.severity,
         "status": inc.status,

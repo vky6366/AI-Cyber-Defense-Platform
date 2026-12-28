@@ -16,14 +16,14 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__
 from app.config import settings
 from app.db import init_db
-from app.routers import auth, incidents, ingest
+from app.routers import auth, clients, incidents, ingest, leads, notifications, share, tuning
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("kavach")
 
-AUTH_RATE_LIMIT = 30          # requests
-AUTH_RATE_WINDOW = 300        # seconds
-RATE_LIMITED_PATHS = {"/api/v1/auth/login", "/api/v1/auth/signup"}
+AUTH_RATE_LIMIT = settings.auth_rate_limit    # requests
+AUTH_RATE_WINDOW = settings.auth_rate_window  # seconds
+RATE_LIMITED_PATHS = {"/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/leads"}
 _attempts: dict[str, Deque[float]] = defaultdict(deque)
 
 CSP_HEADER = (
@@ -82,8 +82,11 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
-        if request.url.path == "/" or request.url.path.startswith("/static") or request.url.path.endswith(".html"):
-            response.headers.setdefault("Content-Security-Policy", CSP_HEADER)
+        path = request.url.path
+        if path == "/" or path == "/app" or path.startswith("/app/") or path.endswith(".html") or path.startswith("/static"):
+            # Public share pages set their own stricter CSP inside the route handler.
+            if not path.startswith("/share/"):
+                response.headers.setdefault("Content-Security-Policy", CSP_HEADER)
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -104,14 +107,24 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(ingest.router)
     app.include_router(incidents.router)
+    app.include_router(clients.router)
+    app.include_router(notifications.router)
+    app.include_router(tuning.router)
+    app.include_router(share.router)
+    app.include_router(share.public_router)
+    app.include_router(leads.router)
 
     @app.get("/health", tags=["system"])
     def health():
         return {"status": "healthy", "service": "kavach-ai", "version": __version__, "llm_enabled": settings.llm_enabled}
 
+    # Console (product app) at /app, marketing website at / (mounted last).
     frontend_dir: Path = settings.frontend_dir
     if frontend_dir.exists() and (frontend_dir / "index.html").exists():
-        app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+        app.mount("/app", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+    website_dir: Path = settings.website_dir
+    if website_dir.exists() and (website_dir / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(website_dir), html=True), name="website")
 
     return app
 

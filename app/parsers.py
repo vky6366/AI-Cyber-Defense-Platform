@@ -1,5 +1,14 @@
 """Log parsers. Every parser emits ParsedEvent objects with a single schema so that
-detection rules and the report engine never depend on log format specifics."""
+detection rules and the report engine never depend on log format specifics.
+
+Supported formats:
+  * SSH auth.log (syslog and ISO timestamp variants)
+  * Apache / Nginx access logs (common + combined)
+  * Bash history (HISTTIMEFORMAT aware)
+  * JSON logs with common aliases, including Windows Event Log / Sysmon fields,
+    AWS CloudTrail records and Elastic Common Schema (ECS) fields
+  * Wazuh alerts, generic Elastic payloads, mixed syslog lines
+"""
 from __future__ import annotations
 
 import json
@@ -33,8 +42,34 @@ def _safe_ip(value: Any) -> Optional[str]:
     text = clean_text(value, 64).strip().strip("[]")
     if not text:
         return None
+    lower = text.lower()
+    if lower.startswith("::ffff:"):
+        text = text[7:]
     if re.fullmatch(r"[0-9a-fA-F:.]+", text) and ("." in text or ":" in text):
         return text
+    return None
+
+
+def _deep(item: Any, *paths: str) -> Any:
+    """Read the first non-empty value found at a dotted path (e.g. 'source.ip')."""
+    for path in paths:
+        cur: Any = item
+        found = True
+        for part in path.split("."):
+            if isinstance(cur, dict) and part in cur:
+                cur = cur[part]
+            else:
+                found = False
+                break
+        if found and cur not in (None, ""):
+            if isinstance(cur, dict):
+                # Only unwrap XML-style {"#text": ...}; other dicts are not scalar values.
+                if "#text" in cur:
+                    return cur["#text"]
+                continue
+            if isinstance(cur, list):
+                return cur[0] if cur else None
+            return cur
     return None
 
 
@@ -88,13 +123,9 @@ def parse_ssh(text: str, default_year: Optional[int] = None) -> list[ParsedEvent
         if accepted:
             events.append(
                 ParsedEvent(
-                    ts=ts,
-                    source="ssh",
-                    event_type="successful_login",
-                    raw=line[:2000],
+                    ts=ts, source="ssh", event_type="successful_login", raw=line[:2000],
                     source_ip=_safe_ip(accepted.group("ip")),
-                    username=clean_text(accepted.group("user"), 80),
-                    host=host,
+                    username=clean_text(accepted.group("user"), 80), host=host,
                     meta={"method": accepted.group("method")},
                 )
             )
@@ -104,14 +135,9 @@ def parse_ssh(text: str, default_year: Optional[int] = None) -> list[ParsedEvent
         if failed:
             events.append(
                 ParsedEvent(
-                    ts=ts,
-                    source="ssh",
-                    event_type="failed_login",
-                    raw=line[:2000],
+                    ts=ts, source="ssh", event_type="failed_login", raw=line[:2000],
                     source_ip=_safe_ip(failed.group("ip")),
-                    username=clean_text(failed.group("user"), 80),
-                    host=host,
-                    meta={},
+                    username=clean_text(failed.group("user"), 80), host=host, meta={},
                 )
             )
             continue
@@ -120,14 +146,9 @@ def parse_ssh(text: str, default_year: Optional[int] = None) -> list[ParsedEvent
         if invalid:
             events.append(
                 ParsedEvent(
-                    ts=ts,
-                    source="ssh",
-                    event_type="invalid_user",
-                    raw=line[:2000],
+                    ts=ts, source="ssh", event_type="invalid_user", raw=line[:2000],
                     source_ip=_safe_ip(invalid.group("ip")),
-                    username=clean_text(invalid.group("user"), 80),
-                    host=host,
-                    meta={},
+                    username=clean_text(invalid.group("user"), 80), host=host, meta={},
                 )
             )
     return events
@@ -158,10 +179,7 @@ def parse_web(text: str) -> list[ParsedEvent]:
         path = clean_text(match.group("path"), 600)
         events.append(
             ParsedEvent(
-                ts=ts,
-                source="web",
-                event_type="http_request",
-                raw=line[:2000],
+                ts=ts, source="web", event_type="http_request", raw=line[:2000],
                 source_ip=_safe_ip(match.group("ip")),
                 username=None if match.group("user") in {"-", ""} else clean_text(match.group("user"), 80),
                 meta={
@@ -197,26 +215,26 @@ def parse_bash(text: str, fallback_ts: Optional[datetime] = None) -> list[Parsed
         command = clean_text(stripped, 1000)
         events.append(
             ParsedEvent(
-                ts=pending_ts or fallback_ts,
-                source="bash",
-                event_type="command_execution",
-                raw=clean_text(line, 2000),
-                meta={"command": command},
+                ts=pending_ts or fallback_ts, source="bash", event_type="command_execution",
+                raw=clean_text(line, 2000), meta={"command": command},
             )
         )
         pending_ts = None
     return events
 
 
-# --------------------------------------------------------------------------- Generic JSON
+# --------------------------------------------------------------------------- Generic JSON (incl. Windows / CloudTrail / ECS)
 _EVENT_ALIASES = {
     "failed_login": "failed_login",
     "login_failed": "failed_login",
     "auth_failure": "failed_login",
+    "authentication_failure": "failed_login",
     "failed_password": "failed_login",
+    "invalid_user": "invalid_user",
     "successful_login": "successful_login",
     "login_success": "successful_login",
     "login_succeeded": "successful_login",
+    "authentication_success": "successful_login",
     "accepted": "successful_login",
     "command_execution": "command_execution",
     "process_started": "command_execution",
@@ -227,17 +245,75 @@ _EVENT_ALIASES = {
     "access": "http_request",
 }
 
-
-def _first(item: dict, keys: Iterable[str]) -> Any:
-    for key in keys:
-        if key in item and item[key] not in (None, ""):
-            return item[key]
-    return None
+_WIN_EVENT_TYPES = {
+    4625: "failed_login",
+    4624: "successful_login",
+    4688: "command_execution",
+    1: "command_execution",      # Sysmon process creation
+    4672: "special_privileges",
+}
 
 
 def _normalize_event_type(raw_type: Any) -> str:
+    if isinstance(raw_type, list):
+        raw_type = raw_type[0] if raw_type else ""
     slug = re.sub(r"[\s\-]+", "_", str(raw_type or "unknown").strip().lower())
     return _EVENT_ALIASES.get(slug, slug or "unknown")
+
+
+def _windows_event_id(item: dict) -> Optional[int]:
+    candidate = _deep(item, "EventID", "EventCode", "winlog.event_id", "event.code", "System.EventID")
+    if candidate is None:
+        return None
+    try:
+        return int(str(candidate).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_cloudtrail(item: dict) -> bool:
+    return isinstance(item.get("eventSource"), str) and isinstance(item.get("eventName"), str)
+
+
+def _parse_cloudtrail_item(item: dict) -> ParsedEvent:
+    event_name = clean_text(item.get("eventName"), 100)
+    event_source = clean_text(item.get("eventSource"), 100)
+    identity = item.get("userIdentity") if isinstance(item.get("userIdentity"), dict) else {}
+    user = _deep(identity, "userName", "principalId", "arn", "type")
+    session = identity.get("sessionContext", {}) if isinstance(identity.get("sessionContext"), dict) else {}
+    session_issuer = session.get("sessionIssuer", {}) if isinstance(session.get("sessionIssuer"), dict) else {}
+    if not user and session_issuer:
+        user = session_issuer.get("userName") or session_issuer.get("arn")
+    raw_ip = str(item.get("sourceIPAddress") or "")
+    ip = _safe_ip(raw_ip)
+    response = item.get("responseElements") if isinstance(item.get("responseElements"), dict) else {}
+    error = item.get("errorCode") or item.get("errorMessage")
+
+    if event_name == "ConsoleLogin":
+        success = str(response.get("ConsoleLogin", "")).lower() == "success" and not error
+        event_type = "successful_login" if success else "failed_login"
+    elif event_name in {"FailedAuthentication", "GetSessionToken"} and error:
+        event_type = "failed_login"
+    else:
+        event_type = "cloud_audit"
+
+    meta: dict[str, Any] = {
+        "event_name": event_name,
+        "event_source": event_source,
+        "aws_region": clean_text(item.get("awsRegion") or item.get("region"), 32),
+        "account_id": clean_text(item.get("recipientAccountId") or "", 32),
+        "user_agent": clean_text(item.get("userAgent") or "", 200),
+    }
+    if error:
+        meta["error_code"] = clean_text(error, 80)
+    if raw_ip and not ip:
+        meta["reported_source"] = clean_text(raw_ip, 120)
+    ts = parse_iso(item.get("eventTime"))
+    return ParsedEvent(
+        ts=ts, source="cloudtrail", event_type=event_type,
+        raw=clean_text(json.dumps(item, ensure_ascii=False, default=str), 2000),
+        source_ip=ip, username=clean_text(user, 120) if user else None, host=None, meta=meta,
+    )
 
 
 def parse_json_items(items: list[dict], source: str = "json") -> list[ParsedEvent]:
@@ -245,45 +321,67 @@ def parse_json_items(items: list[dict], source: str = "json") -> list[ParsedEven
     for item in items:
         if not isinstance(item, dict):
             continue
-        meta: dict[str, Any] = {}
-        ts = parse_iso(_first(item, ("timestamp", "ts", "time", "@timestamp", "datetime")))
-        ip = _safe_ip(_first(item, ("source_ip", "ip", "src_ip", "client_ip", "remote_addr", "src")))
-        user = _first(item, ("username", "user", "account", "principal"))
-        host = _first(item, ("host", "hostname", "computer", "host_name"))
-        event_type = _normalize_event_type(_first(item, ("event_type", "event", "type", "action", "eventname")))
+        if _is_cloudtrail(item):
+            events.append(_parse_cloudtrail_item(item))
+            continue
 
-        command = _first(item, ("command", "cmd", "cmdline", "command_line", "process_command"))
+        meta: dict[str, Any] = {}
+        ts = parse_iso(_deep(item, "timestamp", "ts", "time", "@timestamp", "datetime", "TimeGenerated", "TimeCreated"))
+        ip = _safe_ip(_deep(item, "source_ip", "ip", "src_ip", "client_ip", "remote_addr", "src",
+                           "source.ip", "IpAddress", "ip_address", "ClientIP"))
+        user = _deep(item, "username", "user", "account", "principal", "user.name",
+                     "TargetUserName", "SubjectUserName", "winlog.event_data.TargetUserName")
+        host = _deep(item, "host", "hostname", "computer", "Computer", "ComputerName",
+                     "host.name", "host.hostname", "winlog.computer_name")
+
+        win_id = _windows_event_id(item)
+        raw_type = _deep(item, "event_type", "event", "type", "action", "eventname",
+                         "event.action", "event.category")
+        event_type = _normalize_event_type(raw_type) if raw_type else "unknown"
+        if event_type == "unknown" and win_id in _WIN_EVENT_TYPES:
+            event_type = _WIN_EVENT_TYPES[win_id]
+
+        command = _deep(item, "command", "cmd", "cmdline", "command_line", "process_command",
+                        "process.command_line", "CommandLine", "winlog.event_data.CommandLine")
+        image = _deep(item, "Image", "process.executable", "NewProcessName")
         if command is not None:
             meta["command"] = clean_text(command, 1000)
             if event_type == "unknown":
                 event_type = "command_execution"
-        path = _first(item, ("path", "url", "uri", "request_path", "http_url"))
+        elif image is not None and event_type == "command_execution":
+            meta["command"] = clean_text(image, 1000)
+
+        path = _deep(item, "path", "url", "uri", "request_path", "http_url", "url.path", "request.url")
         if path is not None:
             meta["path"] = clean_text(path, 600)
             if event_type == "unknown":
                 event_type = "http_request"
-        status = _first(item, ("status", "status_code", "http_status"))
+        status = _deep(item, "status", "status_code", "http_status", "http.response.status_code")
         if status is not None:
             try:
                 meta["status"] = int(status)
             except (TypeError, ValueError):
                 pass
-        method = _first(item, ("method", "http_method"))
+        method = _deep(item, "method", "http_method", "http.request.method")
         if method is not None:
             meta["method"] = clean_text(method, 16)
-        # Preserve any remaining scalar fields for analysts without letting payloads grow unbounded.
+        if win_id is not None:
+            meta.setdefault("windows_event_id", win_id)
+
+        # Preserve remaining scalar fields for analysts without letting payloads grow unbounded.
         for key, value in item.items():
             if key in meta or key in {"raw", "raw_log"}:
                 continue
             if isinstance(value, (str, int, float, bool)) or value is None:
                 if len(meta) < 20:
-                    meta[key] = value if value is None or isinstance(value, (int, float, bool)) else clean_text(value, 240)
+                    if value is None or isinstance(value, (int, float, bool)):
+                        meta[key] = value
+                    else:
+                        meta[key] = clean_text(value, 240)
 
         events.append(
             ParsedEvent(
-                ts=ts,
-                source=source,
-                event_type=event_type,
+                ts=ts, source=source, event_type=event_type,
                 raw=clean_text(json.dumps(item, ensure_ascii=False, default=str), 2000),
                 source_ip=ip,
                 username=clean_text(user, 80) if user is not None else None,
@@ -319,6 +417,137 @@ def parse_json_text(text: str) -> list[ParsedEvent]:
         if isinstance(obj, dict):
             items.append(obj)
     return parse_json_items(items)
+
+
+# --------------------------------------------------------------------------- Elastic (ECS) payloads
+def parse_elastic_payload(payload: Any) -> list[ParsedEvent]:
+    items: list[dict] = []
+    if isinstance(payload, dict) and isinstance(payload.get("hits"), dict):
+        hits = payload["hits"].get("hits") or []
+        for hit in hits:
+            if isinstance(hit, dict):
+                src = hit.get("_source") if isinstance(hit.get("_source"), dict) else hit
+                items.append(src)
+    elif isinstance(payload, list):
+        for entry in payload:
+            if isinstance(entry, dict):
+                src = entry.get("_source") if isinstance(entry.get("_source"), dict) else entry
+                items.append(src)
+    elif isinstance(payload, dict):
+        # support {"alerts": [...]} or a single document
+        if isinstance(payload.get("alerts"), list):
+            items = [a for a in payload["alerts"] if isinstance(a, dict)]
+        elif isinstance(payload.get("logs"), list):
+            items = [a for a in payload["logs"] if isinstance(a, dict)]
+        else:
+            items = [payload]
+    return parse_json_items(items, source="elastic")
+
+
+# --------------------------------------------------------------------------- Wazuh alerts
+def parse_wazuh_payload(payload: Any) -> list[ParsedEvent]:
+    if isinstance(payload, list):
+        alerts = payload
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("alerts"), list):
+            alerts = payload["alerts"]
+        elif isinstance(payload.get("affectedItems"), list):
+            alerts = [a.get("alert", a) if isinstance(a, dict) else a for a in payload["affectedItems"]]
+        else:
+            alerts = [payload]
+    else:
+        return []
+
+    events: list[ParsedEvent] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        agent = alert.get("agent") if isinstance(alert.get("agent"), dict) else {}
+        rule = alert.get("rule") if isinstance(alert.get("rule"), dict) else {}
+        data = alert.get("data") if isinstance(alert.get("data"), dict) else {}
+        host = clean_text(agent.get("name") or agent.get("id") or "", 160) or None
+        ts = parse_iso(alert.get("timestamp"))
+        full_log = clean_text(alert.get("full_log") or "", 2000)
+        description = clean_text(rule.get("description") or "", 240)
+        rule_meta = {
+            "wazuh_rule_id": rule.get("id"),
+            "wazuh_level": rule.get("level"),
+            "wazuh_description": description,
+        }
+        src_ip = _safe_ip(data.get("srcip"))
+        src_user = data.get("srcuser")
+
+        parsed: list[ParsedEvent] = []
+        if full_log:
+            parsed = parse_mixed_lines(full_log, fallback_ts=ts)
+        if parsed:
+            for ev in parsed:
+                ev.source = "wazuh"
+                ev.host = ev.host or host
+                ev.source_ip = ev.source_ip or src_ip
+                if not ev.username and src_user:
+                    ev.username = clean_text(src_user, 80)
+                if ev.ts is None and ts is not None:
+                    ev.ts = ts
+                ev.meta = {**(ev.meta or {}), **rule_meta}
+                events.append(ev)
+            continue
+
+        lower = f"{description} {full_log}".lower()
+        if any(k in lower for k in ("authentication failure", "failed password", "login failed", "brute force", "invalid user")):
+            event_type = "failed_login"
+        elif any(k in lower for k in ("accepted password", "successful login", "authentication success")):
+            event_type = "successful_login"
+        elif any(k in lower for k in ("command", "process created", "powershell")):
+            event_type = "command_execution"
+        else:
+            event_type = "alert"
+        meta = {**rule_meta}
+        if event_type == "command_execution":
+            meta["command"] = full_log[:1000]
+        elif full_log:
+            meta["detail"] = full_log[:800]
+        events.append(
+            ParsedEvent(
+                ts=ts, source="wazuh", event_type=event_type,
+                raw=full_log or clean_text(json.dumps(alert, ensure_ascii=False, default=str), 2000),
+                source_ip=src_ip,
+                username=clean_text(src_user, 80) if src_user else None,
+                host=host, meta=meta,
+            )
+        )
+    return events
+
+
+# --------------------------------------------------------------------------- mixed syslog / line streams
+def parse_mixed_lines(text: str, fallback_ts: Optional[datetime] = None) -> list[ParsedEvent]:
+    """Parse a stream where lines may come from different sources (SSH, web, JSON)."""
+    events: list[ParsedEvent] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("{"):
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                obj = None
+            if isinstance(obj, dict):
+                events.extend(parse_json_items([obj]))
+                continue
+        parsed = parse_ssh(stripped)
+        if parsed:
+            events.extend(parsed)
+            continue
+        parsed = parse_web(stripped)
+        if parsed:
+            events.extend(parsed)
+            continue
+    if fallback_ts is not None:
+        for ev in events:
+            if ev.ts is None:
+                ev.ts = fallback_ts
+    return events
 
 
 # --------------------------------------------------------------------------- format detection

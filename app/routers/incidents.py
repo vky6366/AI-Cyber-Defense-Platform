@@ -4,12 +4,14 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import PLANS
 from app.db import get_db
 from app.models import AuditLog, Incident, Organization, Usage, utcnow
+from app.pdf import build_incident_pdf
 from app.pipeline import current_month
 from app.presenters import incident_detail, incident_summary
 from app.schemas import ApproveRequest
@@ -37,6 +39,7 @@ def _org_incident(db: Session, principal: Principal, incident_id: str) -> Incide
 def list_incidents(
     severity: Optional[str] = Query(default=None),
     status: Optional[str] = Query(default=None),
+    client_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     principal: Principal = Depends(get_principal),
@@ -44,6 +47,9 @@ def list_incidents(
 ):
     query = select(Incident).where(Incident.org_id == principal.org_id)
     count_query = select(func.count(Incident.id)).where(Incident.org_id == principal.org_id)
+    if client_id:
+        query = query.where(Incident.client_id == client_id)
+        count_query = count_query.where(Incident.client_id == client_id)
     if severity:
         if severity not in VALID_SEVERITIES:
             raise HTTPException(status_code=422, detail="Invalid severity filter.")
@@ -67,6 +73,37 @@ def get_incident(
 ):
     inc = _org_incident(db, principal, incident_id)
     return incident_detail(inc)
+
+
+@router.get("/incidents/{incident_id}/report.pdf")
+def get_incident_pdf(
+    incident_id: str,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    inc = _org_incident(db, principal, incident_id)
+    org = db.get(Organization, principal.org_id)
+    client_name = inc.client.name if inc.client is not None else None
+    pdf_bytes = build_incident_pdf(
+        org_name=org.name if org else "Kavach AI",
+        incident=inc,
+        client_name=client_name,
+        events=[
+            {"ts": ev.ts, "source": ev.source, "event_type": ev.event_type, "source_ip": ev.source_ip,
+             "username": ev.username, "host": ev.host, "raw": ev.raw, "meta": ev.meta or {}}
+            for ev in inc.events
+        ],
+        intel=[
+            {"indicator": row.indicator, "indicator_type": row.indicator_type, "source": row.source,
+             "verdict": row.verdict, "score": row.score, "country": row.country}
+            for row in inc.intel
+        ],
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="kavach-incident-{inc.id[:8]}.pdf"'},
+    )
 
 
 @router.post("/incidents/{incident_id}/approve")

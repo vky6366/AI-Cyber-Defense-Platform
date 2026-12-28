@@ -1,4 +1,4 @@
-/* Kavach AI frontend — dependency-free vanilla JS.
+/* Kavach AI console — dependency-free vanilla JS.
  * All untrusted data (logs, reports, names) is escaped before touching innerHTML.
  */
 'use strict';
@@ -12,6 +12,7 @@ const state = {
   selectedFiles: [],
   currentIncident: null,
   usage: null,
+  clients: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -40,12 +41,11 @@ async function api(path, options) {
   const headers = Object.assign({}, opts.headers || {});
   if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
   let body = opts.body;
-  if (body && !(body instanceof FormData)) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(body);
-  }
   if (opts.formData) {
     body = opts.formData;
+  } else if (body && !(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
   }
   const res = await fetch(path, { method: opts.method, headers, body });
   let data = null;
@@ -65,7 +65,6 @@ async function api(path, options) {
 
 // --------------------------------------------------------------------------- markdown (safe)
 function inlineMd(text) {
-  // text is already HTML-escaped
   const codes = [];
   let s = text.replace(/`([^`]+)`/g, (m, c) => {
     codes.push('<code>' + c + '</code>');
@@ -73,7 +72,6 @@ function inlineMd(text) {
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
-  s = s.replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
   s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => codes[Number(i)]);
   return s;
@@ -88,9 +86,8 @@ function renderMarkdown(md) {
   const isTableSep = (l) => /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(l) && l.indexOf('-') !== -1;
 
   while (i < lines.length) {
-    let line = lines[i];
+    const line = lines[i];
 
-    // fenced code
     if (/^\s*```/.test(line)) {
       i++;
       const buf = [];
@@ -99,7 +96,6 @@ function renderMarkdown(md) {
       out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
       continue;
     }
-    // headings
     const h = line.match(/^(#{1,4})\s+(.*)$/);
     if (h) {
       const level = Math.min(h[1].length + 1, 5);
@@ -107,9 +103,7 @@ function renderMarkdown(md) {
       i++;
       continue;
     }
-    // horizontal rule
     if (/^\s*---+\s*$/.test(line)) { out.push('<hr />'); i++; continue; }
-    // table
     if (isTableLine(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
       const splitRow = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '')
         .split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
@@ -129,7 +123,6 @@ function renderMarkdown(md) {
       out.push(html);
       continue;
     }
-    // unordered list
     if (/^\s*[-*]\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
@@ -139,7 +132,6 @@ function renderMarkdown(md) {
       out.push('<ul>' + items.map((it) => '<li>' + inlineMd(esc(it)) + '</li>').join('') + '</ul>');
       continue;
     }
-    // ordered list
     if (/^\s*\d+\.\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
@@ -149,9 +141,7 @@ function renderMarkdown(md) {
       out.push('<ol>' + items.map((it) => '<li>' + inlineMd(esc(it)) + '</li>').join('') + '</ol>');
       continue;
     }
-    // blank
     if (!line.trim()) { i++; continue; }
-    // paragraph
     const para = [];
     while (i < lines.length && lines[i].trim() && !/^(#{1,4})\s+/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i])
       && !/^\s*\d+\.\s+/.test(lines[i]) && !/^\s*```/.test(lines[i]) && !isTableLine(lines[i])) {
@@ -200,12 +190,19 @@ async function enterApp() {
   state.org = me.org;
   state.role = me.principal.role;
   state.user = me.user || { name: me.principal.name || 'API key', email: me.principal.email || '' };
-  if (state.role === 'viewer') $('nav-audit').classList.add('hidden');
-  else $('nav-audit').classList.remove('hidden');
+  $('nav-audit').classList.toggle('hidden', state.role !== 'owner');
+  $('nav-leads').classList.toggle('hidden', state.role !== 'owner');
+  // Viewers are read-only: hide creation forms.
+  const canWrite = state.role !== 'viewer';
+  ['client-form', 'suppression-form', 'rule-form', 'notify-form'].forEach((id) => {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', !canWrite);
+  });
   $('auth-view').classList.add('hidden');
   $('app-view').classList.remove('hidden');
   $('org-name').textContent = state.org.name;
   $('user-line').textContent = (state.user.name || state.user.email || '') + ' · ' + state.role;
+  await loadClients();
   switchView('overview');
 }
 
@@ -213,23 +210,82 @@ async function enterApp() {
 const VIEW_TITLES = {
   overview: 'Overview',
   incidents: 'Incidents',
+  clients: 'Clients',
+  tuning: 'Tuning',
+  notifications: 'Alerts',
   'api-keys': 'API keys',
   team: 'Team',
+  leads: 'Leads',
   audit: 'Audit log',
 };
+const ALL_VIEWS = ['overview', 'incidents', 'clients', 'tuning', 'notifications', 'api-keys', 'team', 'leads', 'audit'];
 
 function switchView(view) {
   state.view = view;
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  ['overview', 'incidents', 'api-keys', 'team', 'audit'].forEach((v) => {
-    $('view-' + v).classList.toggle('hidden', v !== view);
+  ALL_VIEWS.forEach((v) => {
+    const el = $('view-' + v);
+    if (el) el.classList.toggle('hidden', v !== view);
   });
   $('view-title').textContent = VIEW_TITLES[view] || view;
   if (view === 'overview') loadOverview();
   if (view === 'incidents') loadIncidents();
+  if (view === 'clients') loadClients();
+  if (view === 'tuning') { loadSuppressions(); loadCustomRules(); }
+  if (view === 'notifications') loadNotifications();
   if (view === 'api-keys') loadApiKeys();
   if (view === 'team') loadTeam();
+  if (view === 'leads') loadLeads();
   if (view === 'audit') loadAudit();
+}
+
+// --------------------------------------------------------------------------- clients
+function fillClientSelects() {
+  const ingest = $('ingest-client');
+  const filter = $('filter-client');
+  const ingestValue = ingest.value;
+  const filterValue = filter.value;
+  const active = state.clients.filter((c) => c.is_active);
+  ingest.innerHTML = '<option value="">— Unassigned / internal —</option>' +
+    active.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+  filter.innerHTML = '<option value="">All clients</option>' +
+    state.clients.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + (c.is_active ? '' : ' (archived)') + '</option>').join('');
+  ingest.value = active.some((c) => c.id === ingestValue) ? ingestValue : '';
+  filter.value = state.clients.some((c) => c.id === filterValue) ? filterValue : '';
+}
+
+async function loadClients() {
+  try {
+    const data = await api('/api/v1/clients');
+    state.clients = data.items || [];
+    fillClientSelects();
+    const el = $('clients-table');
+    if (!el) return;
+    if (!state.clients.length) {
+      el.innerHTML = '<p class="muted empty">No clients yet. Add your first end client above (optional for single-company teams).</p>';
+      return;
+    }
+    const canWrite = state.role !== 'viewer';
+    el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Client</th><th>Contact</th><th>Incidents</th><th>Status</th><th></th></tr></thead><tbody>' +
+      state.clients.map((c) =>
+        '<tr><td><strong>' + esc(c.name) + '</strong>' + (c.notes ? '<div class="muted tiny">' + esc(c.notes) + '</div>' : '') + '</td>' +
+        '<td>' + esc(c.contact_email || '—') + '</td>' +
+        '<td>' + esc(c.incident_count || 0) + '</td>' +
+        '<td>' + (c.is_active ? '<span class="badge st-approved">active</span>' : '<span class="badge st-rejected">archived</span>') + '</td>' +
+        '<td>' + (canWrite ? '<button class="btn small" type="button" data-toggle-client="' + esc(c.id) + '" data-active="' + (c.is_active ? '1' : '0') + '">' + (c.is_active ? 'Archive' : 'Restore') + '</button>' : '') + '</td></tr>'
+      ).join('') + '</tbody></table></div>';
+    el.querySelectorAll('[data-toggle-client]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api('/api/v1/clients/' + encodeURIComponent(btn.dataset.toggleClient), {
+            method: 'PATCH', body: { is_active: btn.dataset.active !== '1' },
+          });
+          toast(btn.dataset.active === '1' ? 'Client archived' : 'Client restored', 'success');
+          loadClients();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    });
+  } catch (e) { /* non-fatal for overview */ }
 }
 
 // --------------------------------------------------------------------------- overview
@@ -254,6 +310,7 @@ function statusClass(status) {
 
 function incidentRow(inc) {
   const mitre = (inc.mitre || []).slice(0, 4).map((m) => esc(m.technique)).join(' ');
+  const clientBadge = inc.client_name ? '<span class="badge st-open">' + esc(inc.client_name) + '</span>' : '';
   return (
     '<button class="incident-row" type="button" data-incident="' + esc(inc.id) + '">' +
       '<div class="ir-main">' +
@@ -264,7 +321,7 @@ function incidentRow(inc) {
           (mitre ? ' · ' + mitre : '') +
         '</div>' +
       '</div>' +
-      '<div class="ir-badges">' +
+      '<div class="ir-badges">' + clientBadge +
         '<span class="badge ' + sevClass(inc.severity) + '">' + esc(inc.severity) + '</span>' +
         '<span class="badge ' + statusClass(inc.status) + '">' + esc(String(inc.status).replace('_', ' ')) + '</span>' +
       '</div>' +
@@ -329,17 +386,21 @@ async function analyzeLogs() {
   btn.disabled = true;
   try {
     const pasted = $('json-logs').value.trim();
+    const clientId = $('ingest-client').value;
     let data;
     if (state.selectedFiles.length) {
       const fd = new FormData();
       state.selectedFiles.forEach((f) => fd.append('files', f, f.name));
+      if (clientId) fd.append('client_id', clientId);
       data = await api('/api/v1/ingest', { method: 'POST', formData: fd });
     } else if (pasted) {
       let parsed;
       try { parsed = JSON.parse(pasted); } catch (e) { throw new Error('Pasted logs are not valid JSON.'); }
       const logs = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.logs) ? parsed.logs : null);
       if (!logs) throw new Error('Paste a JSON array of log objects.');
-      data = await api('/api/v1/ingest/json', { method: 'POST', body: { logs, source_name: 'manual-paste' } });
+      const body = { logs, source_name: 'manual-paste' };
+      if (clientId) body.client_id = clientId;
+      data = await api('/api/v1/ingest/json', { method: 'POST', body });
     } else {
       throw new Error('Choose log files or paste JSON logs first.');
     }
@@ -363,7 +424,9 @@ async function runSample() {
   const btn = $('sample-btn');
   btn.disabled = true;
   try {
-    const data = await api('/api/v1/demo/sample', { method: 'POST' });
+    const clientId = $('ingest-client').value;
+    const url = '/api/v1/demo/sample' + (clientId ? '?client_id=' + encodeURIComponent(clientId) : '');
+    const data = await api(url, { method: 'POST' });
     showIngestResult(data);
     toast('Sample attack analysed', 'success');
   } catch (e) {
@@ -375,11 +438,13 @@ async function runSample() {
 
 // --------------------------------------------------------------------------- incidents
 async function loadIncidents() {
+  const params = new URLSearchParams();
   const sev = $('filter-severity').value;
   const st = $('filter-status').value;
-  const params = new URLSearchParams();
+  const client = $('filter-client').value;
   if (sev) params.set('severity', sev);
   if (st) params.set('status', st);
+  if (client) params.set('client_id', client);
   params.set('limit', '100');
   try {
     const data = await api('/api/v1/incidents?' + params.toString());
@@ -395,7 +460,7 @@ async function loadIncidents() {
 }
 
 function renderIntel(intel) {
-  if (!intel || !intel.length) return '';
+  if (!intel || !intel.length) return '<p class="muted">No threat intelligence rows.</p>';
   return '<div class="intel-grid">' + intel.map((row) => {
     const verdict = String(row.verdict || 'unknown');
     return '<div class="intel-card">' +
@@ -439,12 +504,16 @@ async function openIncident(id) {
     const inc = await api('/api/v1/incidents/' + encodeURIComponent(id));
     state.currentIncident = inc;
     $('im-title').textContent = inc.title;
+    const clientMeta = inc.client_name ? '<span class="meta-item">Client: ' + esc(inc.client_name) + '</span>' : '';
     $('im-meta').innerHTML =
       '<span class="badge ' + sevClass(inc.severity) + '">' + esc(inc.severity) + '</span>' +
       '<span class="badge ' + statusClass(inc.status) + '">' + esc(String(inc.status).replace('_', ' ')) + '</span>' +
+      clientMeta +
       '<span class="meta-item">Risk ' + esc(inc.risk_score) + '/100</span>' +
       '<span class="meta-item">Confidence ' + Math.round((inc.confidence || 0) * 100) + '%</span>' +
       '<span class="meta-item">' + esc((inc.created_at || '').replace('T', ' ').replace('Z', ' UTC')) + '</span>';
+    $('im-share-result').classList.add('hidden');
+    $('im-share-result').innerHTML = '';
 
     let body = '';
     body += '<div class="summary-box"><div class="tiny muted">EXECUTIVE SUMMARY</div><p>' + esc(inc.executive_summary || '') + '</p></div>';
@@ -490,6 +559,152 @@ async function decideIncident(approved) {
     if (state.view === 'overview') loadOverview();
     if (state.view === 'incidents') loadIncidents();
   } catch (e) { toast(e.message, 'error'); }
+}
+
+async function downloadPdf() {
+  const inc = state.currentIncident;
+  if (!inc) return;
+  try {
+    const res = await fetch('/api/v1/incidents/' + encodeURIComponent(inc.id) + '/report.pdf', {
+      headers: { Authorization: 'Bearer ' + state.token },
+    });
+    if (!res.ok) throw new Error('Could not generate PDF (' + res.status + ')');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kavach-incident-' + inc.id.slice(0, 8) + '.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function createShareLink() {
+  const inc = state.currentIncident;
+  if (!inc) return;
+  try {
+    const days = Number($('im-share-expiry').value || 7);
+    const data = await api('/api/v1/incidents/' + encodeURIComponent(inc.id) + '/share', {
+      method: 'POST', body: { expires_in_days: days },
+    });
+    const fullUrl = window.location.origin + data.url;
+    const box = $('im-share-result');
+    box.classList.remove('hidden');
+    box.innerHTML = '<strong>Read-only share link (expires ' + esc((data.expires_at || '').slice(0, 16).replace('T', ' ')) + ' UTC):</strong>' +
+      '<code>' + esc(fullUrl) + '</code>' +
+      '<button class="btn small" type="button" id="copy-share-link">Copy link</button>';
+    $('copy-share-link').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(fullUrl); toast('Link copied', 'success'); }
+      catch (e) { toast('Copy failed — select the link manually', 'error'); }
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// --------------------------------------------------------------------------- tuning: suppressions & custom rules
+async function loadSuppressions() {
+  try {
+    const data = await api('/api/v1/suppressions');
+    const el = $('suppressions-table');
+    if (!data.items.length) { el.innerHTML = '<p class="muted empty">No suppressions yet. Findings fire for every matching rule.</p>'; return; }
+    const canWrite = state.role !== 'viewer';
+    el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Rule</th><th>Match</th><th>Expires</th><th></th></tr></thead><tbody>' +
+      data.items.map((s) =>
+        '<tr><td><strong>' + esc(s.name) + '</strong>' + (s.note ? '<div class="muted tiny">' + esc(s.note) + '</div>' : '') + '</td>' +
+        '<td class="mono">' + esc(s.rule_id || 'all rules') + '</td>' +
+        '<td class="mono wrap">' + esc(s.field) + ' ' + esc(s.match_type) + ' ' + esc(s.value) + '</td>' +
+        '<td>' + esc(s.expires_at ? s.expires_at.slice(0, 10) : 'never') + '</td>' +
+        '<td>' + (canWrite ? '<button class="btn small danger" type="button" data-del-suppression="' + esc(s.id) + '">Remove</button>' : '') + '</td></tr>'
+      ).join('') + '</tbody></table></div>';
+    el.querySelectorAll('[data-del-suppression]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api('/api/v1/suppressions/' + encodeURIComponent(btn.dataset.delSuppression), { method: 'DELETE' });
+          toast('Suppression removed', 'success');
+          loadSuppressions();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function loadCustomRules() {
+  try {
+    const data = await api('/api/v1/custom-rules');
+    const el = $('custom-rules-list');
+    if (!data.items.length) { el.innerHTML = '<p class="muted empty">No custom rule packs yet.</p>'; return; }
+    const canWrite = state.role !== 'viewer';
+    el.innerHTML = data.items.map((pack) =>
+      '<div class="rule-pack">' +
+        '<div class="rule-pack-head"><strong>' + esc(pack.name) + '</strong>' +
+        '<span class="muted tiny">' + (pack.rules || []).map((r) => esc(r.id + ' · ' + r.severity + ' · ' + r.technique)).join(' | ') + '</span>' +
+        (canWrite ? '<button class="btn small danger" type="button" data-del-rule="' + esc(pack.id) + '">Delete</button>' : '') +
+        '</div>' +
+        '<details><summary>View YAML</summary><pre class="raw-line">' + esc(pack.yaml_text) + '</pre></details>' +
+      '</div>'
+    ).join('');
+    el.querySelectorAll('[data-del-rule]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api('/api/v1/custom-rules/' + encodeURIComponent(btn.dataset.delRule), { method: 'DELETE' });
+          toast('Rule pack deleted', 'success');
+          loadCustomRules();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// --------------------------------------------------------------------------- notifications
+async function loadNotifications() {
+  try {
+    const data = await api('/api/v1/notifications');
+    const el = $('notifications-table');
+    if (!data.items.length) { el.innerHTML = '<p class="muted empty">No alert channels yet. Add Slack, Teams, webhook or email above.</p>'; return; }
+    const canWrite = state.role !== 'viewer';
+    el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Target</th><th>Min severity</th><th>Last status</th><th></th></tr></thead><tbody>' +
+      data.items.map((c) =>
+        '<tr><td><strong>' + esc(c.name) + '</strong></td><td>' + esc(c.kind) + '</td>' +
+        '<td class="mono wrap">' + esc(c.target) + '</td><td>' + esc(c.min_severity) + '</td>' +
+        '<td>' + esc(c.last_status || 'never sent') + '</td>' +
+        '<td>' + (canWrite ? '<button class="btn small" type="button" data-test-notify="' + esc(c.id) + '">Test</button> ' +
+          '<button class="btn small danger" type="button" data-del-notify="' + esc(c.id) + '">Delete</button>' : '') + '</td></tr>'
+      ).join('') + '</tbody></table></div>';
+    el.querySelectorAll('[data-test-notify]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const res = await api('/api/v1/notifications/' + encodeURIComponent(btn.dataset.testNotify) + '/test', { method: 'POST' });
+          toast(res.ok ? 'Test notification delivered' : ('Test failed: ' + res.status), res.ok ? 'success' : 'error');
+          loadNotifications();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    });
+    el.querySelectorAll('[data-del-notify]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api('/api/v1/notifications/' + encodeURIComponent(btn.dataset.delNotify), { method: 'DELETE' });
+          toast('Channel deleted', 'success');
+          loadNotifications();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+    });
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// --------------------------------------------------------------------------- leads
+async function loadLeads() {
+  try {
+    const data = await api('/api/v1/leads?limit=200');
+    const el = $('leads-table');
+    if (!data.items.length) { el.innerHTML = '<p class="muted empty">No demo requests yet.</p>'; return; }
+    el.innerHTML = '<div class="table-wrap"><table><thead><tr><th>When</th><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Message</th></tr></thead><tbody>' +
+      data.items.map((l) =>
+        '<tr><td class="mono">' + esc((l.created_at || '').slice(0, 16).replace('T', ' ')) + '</td>' +
+        '<td>' + esc(l.name) + '</td><td>' + esc(l.email) + '</td><td>' + esc(l.company || '—') + '</td>' +
+        '<td>' + esc(l.role || '—') + '</td><td class="wrap">' + esc(l.message || '—') + '</td></tr>'
+      ).join('') + '</tbody></table></div>';
+  } catch (e) { $('leads-table').innerHTML = '<p class="muted empty">' + esc(e.message) + '</p>'; }
 }
 
 // --------------------------------------------------------------------------- api keys
@@ -624,6 +839,7 @@ function wire() {
 
   $('filter-severity').addEventListener('change', loadIncidents);
   $('filter-status').addEventListener('change', loadIncidents);
+  $('filter-client').addEventListener('change', loadIncidents);
   $('refresh-incidents').addEventListener('click', loadIncidents);
 
   $('im-close').addEventListener('click', closeModal);
@@ -631,6 +847,78 @@ function wire() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
   $('im-approve').addEventListener('click', () => decideIncident(true));
   $('im-reject').addEventListener('click', () => decideIncident(false));
+  $('im-pdf').addEventListener('click', downloadPdf);
+  $('im-share').addEventListener('click', createShareLink);
+
+  // clients
+  $('client-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/v1/clients', {
+        method: 'POST',
+        body: { name: $('client-name').value.trim(), contact_email: $('client-email').value.trim() || null },
+      });
+      $('client-name').value = '';
+      $('client-email').value = '';
+      toast('Client added', 'success');
+      loadClients();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+  // suppressions
+  $('suppression-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const body = {
+        name: $('sup-name').value.trim(),
+        rule_id: $('sup-rule').value.trim() || null,
+        field: $('sup-field').value,
+        match_type: $('sup-match').value,
+        value: $('sup-value').value.trim(),
+      };
+      await api('/api/v1/suppressions', { method: 'POST', body });
+      $('sup-name').value = '';
+      $('sup-rule').value = '';
+      $('sup-value').value = '';
+      toast('Suppression added', 'success');
+      loadSuppressions();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+  // custom rules
+  $('rule-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/v1/custom-rules', {
+        method: 'POST',
+        body: { name: $('rule-name').value.trim(), yaml_text: $('rule-yaml').value },
+      });
+      $('rule-name').value = '';
+      $('rule-yaml').value = '';
+      toast('Saved ' + (data.rules || []).length + ' custom rule(s)', 'success');
+      loadCustomRules();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+
+  // notifications
+  $('notify-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/v1/notifications', {
+        method: 'POST',
+        body: {
+          name: $('notify-name').value.trim(),
+          kind: $('notify-kind').value,
+          target: $('notify-target').value.trim(),
+          min_severity: $('notify-sev').value,
+        },
+      });
+      $('notify-name').value = '';
+      $('notify-target').value = '';
+      toast('Notification channel added', 'success');
+      loadNotifications();
+    } catch (err) { toast(err.message, 'error'); }
+  });
 
   $('apikey-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -665,6 +953,10 @@ function wire() {
 
 async function boot() {
   wire();
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('signup') === '1' || window.location.hash === '#signup') {
+    switchAuthTab('signup');
+  }
   if (state.token) {
     try { await enterApp(); } catch (e) { showAuth(); }
   } else {

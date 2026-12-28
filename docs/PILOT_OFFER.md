@@ -4,10 +4,13 @@
 
 ### What you get
 - **Kavach AI workspace** for your team (up to 3 analysts) with API keys and audit trail.
-- **Log ingestion** from SSH `auth.log`, Apache/Nginx access logs, bash history or JSON logs — upload files or POST via API (no SIEM project required).
-- **Deterministic detections** (brute force, compromise, web recon/exploitation, reverse shells, download-and-execute, credential dumping, privilege escalation, persistence) mapped to MITRE ATT&CK.
-- **Incident reports** with executive summary, evidence timeline, threat intel, MITRE mapping and step-by-step playbook actions.
+- **End-client sub-accounts** so incidents and reports are scoped and branded per client.
+- **Log ingestion** from SSH `auth.log`, Apache/Nginx access logs, bash history, JSON, Windows Event Logs, AWS CloudTrail — upload files or push via API, syslog, Wazuh or Elastic (no SIEM project required).
+- **Deterministic detections** (13 rules, 12 MITRE techniques: brute force, compromise, web recon/exploitation, reverse shells, download-and-execute, credential dumping, privilege escalation, persistence, cloud IAM abuse, encoded PowerShell).
+- **Incident reports** with executive summary, evidence timeline, threat intel, MITRE mapping and playbook actions — exportable as **PDF** or an **expiring share link**.
+- **Alerts** via Slack, Microsoft Teams, webhook or email.
 - **Analyst approval workflow**: your team approves/rejects recommendations with notes; every action is audited.
+- **Tuning**: allowlist known-benign noise and add your own YAML detection rules.
 - **Weekly 30-minute review** with our team; rules and formats tuned to your client reporting style.
 
 ### What we ask from you

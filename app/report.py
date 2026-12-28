@@ -50,6 +50,7 @@ def render_report(
     recommended_actions: list[str],
     ai_summary: Optional[str] = None,
     source_name: Optional[str] = None,
+    client_name: Optional[str] = None,
 ) -> tuple[str, str]:
     """Return (report_markdown, executive_summary)."""
     technique_ids = sorted({f["technique"] for f in findings if f.get("technique")})
@@ -74,7 +75,8 @@ def render_report(
     lines.append("")
     lines.append(f"**Severity:** {severity}  |  **Risk score:** {risk_score}/100  |  **Confidence:** {round(confidence * 100)}%  |  **Status:** {status.replace('_', ' ')}")
     lines.append("")
-    lines.append(f"**Host:** {clean_text(host or 'unknown', 120)}  |  **Source IPs:** {', '.join(source_ips) if source_ips else 'unknown'}  |  **Log source:** {clean_text(source_name or 'upload', 120)}")
+    client_part = f"**Client:** {clean_text(client_name, 120)}  |  " if client_name else ""
+    lines.append(f"{client_part}**Host:** {clean_text(host or 'unknown', 120)}  |  **Source IPs:** {', '.join(source_ips) if source_ips else 'unknown'}  |  **Log source:** {clean_text(source_name or 'upload', 120)}")
     lines.append("")
     lines.append("## Executive Summary")
     lines.append("")

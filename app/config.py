@@ -22,11 +22,19 @@ def _origins() -> tuple[str, ...]:
     return tuple(o.strip() for o in raw.split(",") if o.strip())
 
 
+def _csv_env(name: str) -> tuple[str, ...]:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return ()
+    return tuple(item.strip().lower() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Kavach AI"
     env: str = os.getenv("KAVACH_ENV", "dev")
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./kavach.db")
+    public_base_url: str = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
 
     # Auth
     jwt_secret: str = os.getenv("JWT_SECRET", "dev-insecure-secret-change-me")
@@ -41,6 +49,21 @@ class Settings:
     # Optional threat intelligence
     abuseipdb_api_key: str = os.getenv("ABUSEIPDB_API_KEY", "")
 
+    # Optional outbound email (for "email" notification channels)
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user: str = os.getenv("SMTP_USER", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    smtp_from: str = os.getenv("SMTP_FROM", "")
+    smtp_tls: bool = _env_bool("SMTP_TLS", True)
+
+    # Platform operators allowed to view website leads (comma-separated emails)
+    admin_emails: tuple[str, ...] = field(default_factory=lambda: _csv_env("PLATFORM_ADMIN_EMAILS"))
+
+    # Auth/lead rate limiting (per client IP)
+    auth_rate_limit: int = int(os.getenv("AUTH_RATE_LIMIT", "30"))
+    auth_rate_window: int = int(os.getenv("AUTH_RATE_WINDOW", "300"))
+
     # Limits
     max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
     max_events_per_ingest: int = int(os.getenv("MAX_EVENTS_PER_INGEST", "20000"))
@@ -48,12 +71,17 @@ class Settings:
     # Web
     cors_origins: tuple[str, ...] = field(default_factory=_origins)
     frontend_dir: Path = ROOT_DIR / "frontend"
+    website_dir: Path = ROOT_DIR / "website"
     rules_file: Path = ROOT_DIR / "rules" / "builtin.yaml"
     samples_dir: Path = ROOT_DIR / "samples"
 
     @property
     def llm_enabled(self) -> bool:
         return bool(self.llm_api_key)
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
 
 
 settings = Settings()

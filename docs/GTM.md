@@ -154,9 +154,10 @@ We do **not** sell "autonomous AI security" or a SIEM replacement. We sell **fas
 - [x] One-page pilot offer (`docs/PILOT_OFFER.md`)
 - [x] Pitch deck (`deck/index.html`, `docs/PITCH_DECK.md`)
 - [x] Security overview (`docs/SECURITY.md`)
+- [x] Landing website with pricing, FAQ, self-serve signup and demo-request form (`/`)
+- [x] Client-branded PDF report export + expiring share links (can be used as sample report)
 - [ ] 90-second product video + 5-slide teaser PDF
 - [ ] Sample incident report PDF exported from a realistic pilot-like dataset
-- [ ] Landing page (kavach.ai / getkavach.com) with demo booking link
 - [ ] DPA + pilot agreement template (lawyer-reviewed)
 - [ ] CRM pipeline (HubSpot free / Zoho) + outreach sequences
 - [ ] Case study template + benchmark report

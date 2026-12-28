@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY rules ./rules
 COPY frontend ./frontend
+COPY website ./website
 COPY samples ./samples
 
 USER kavach

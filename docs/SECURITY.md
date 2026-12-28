@@ -46,10 +46,23 @@ Kavach processes sensitive security telemetry. We hold ourselves to the standard
 - Dependencies are pinned in `requirements.txt`.
 - No secrets are committed; `.env` is git-ignored and `.env.example` documents required variables.
 
+## v0.3 additions (clients, sharing, alerts, connectors, tuning)
+
+- **Client sub-accounts:** every client operation filters by `org_id`; cross-tenant reads/updates/ingest return `404`.
+- **Share links:** 256-bit random tokens, only SHA-256 hashes stored; expiry enforced server-side, revocation immediate; public pages render escaped Markdown with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`; no scripts on public pages.
+- **Webhook alerts (SSRF guard):** targets must be `https://`, reject localhost/`.local`/`.internal` and literal private/loopback IPs at creation, and are DNS-resolved at delivery with every resolved address required to be globally routable; redirects are not followed; timeout 6s. Delivery failures never affect ingestion.
+- **Email alerts:** optional SMTP with STARTTLS; credentials only from environment; no email sent when SMTP is not configured.
+- **Lead capture:** public form is rate-limited (shared auth limiter), validated, length-capped; listing requires owner role **and** membership in `PLATFORM_ADMIN_EMAILS` (empty list = nobody).
+- **Suppressions & custom rules:** tenant-scoped, validated on save (regex compilation, size caps, `CUS-` prefix, max 25 rules/pack), audited on create/delete. Suppressions can only remove findings; they cannot create or alter evidence.
+- **Connectors:** all ingest endpoints authenticate with the same JWT/API-key principal, enforce the same upload/event limits and quota, and never write raw files to disk.
+- **LLM input** now includes additional normalised fields (event detail is still sanitised, truncated and JSON-encoded as untrusted data); no new tool or action capability was added.
+
 ## Known gaps (honest list — roadmap)
 
 | Gap | Impact | Planned fix |
 |---|---|---|
+| No self-serve billing / checkout | Plan upgrades are manual (quota returns 402) | Stripe/Razorpay checkout + webhook in next milestone |
+| No password reset / email verification | Users cannot recover accounts themselves | SMTP-backed reset tokens next milestone |
 | No MFA / SSO / SAML | Enterprise buyers require SSO | Phase 3 (OIDC/SAML + TOTP) |
 | No SOC 2 / ISO 27001 certification | Blocks mid-market/regulated deals | SOC 2 Type I after 5–10 paying clients, Type II by month 12–18 |
 | Rate limiting is in-process | Not shared across replicas | Redis token bucket in Phase 2 |
