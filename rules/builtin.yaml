@@ -1,0 +1,202 @@
+# Kavach AI built-in detection rules
+# Deterministic, evidence-first detections. The LLM layer never decides whether a rule fires.
+#
+# Rule kinds:
+#   match      - single event condition (path/command/raw regex or field checks)
+#   threshold  - N matching events from the same group within a time window
+#   sequence   - N 'first' events followed by a 'then' event from the same group
+#
+# Conditions support: event_type, source, status_in, path_regex, command_regex, raw_regex, any (OR list)
+
+version: 1
+rules:
+  - id: KVC-001
+    title: SSH Brute Force
+    description: Multiple failed SSH authentication attempts from the same source IP.
+    severity: High
+    confidence: 0.9
+    tactic: Credential Access
+    technique: T1110.001
+    technique_name: Password Guessing
+    kind: threshold
+    where:
+      event_type: failed_login
+    group_by: [source_ip]
+    threshold: 5
+    window_minutes: 10
+
+  - id: KVC-002
+    title: Successful Login After Brute Force
+    description: A successful SSH login followed at least five failed attempts from the same IP. Treat as account compromise until proven otherwise.
+    severity: Critical
+    confidence: 0.95
+    tactic: Initial Access
+    technique: T1078
+    technique_name: Valid Accounts
+    kind: sequence
+    first:
+      event_type: failed_login
+    first_threshold: 5
+    then:
+      event_type: successful_login
+    group_by: [source_ip]
+    window_minutes: 30
+
+  - id: KVC-003
+    title: Web Reconnaissance and Enumeration
+    description: Repeated requests for sensitive paths or high volumes of 401/403/404 responses, consistent with automated web enumeration.
+    severity: Medium
+    confidence: 0.7
+    tactic: Reconnaissance
+    technique: T1595.002
+    technique_name: Vulnerability Scanning
+    kind: threshold
+    where:
+      event_type: http_request
+      any:
+        - path_regex: '(?i)(\.git|\.env|\.aws|\.svn|wp-admin|wp-login|wp-content|phpmyadmin|pma|\.ssh|id_rsa|etc/passwd|backup|dump\.sql|config\.(php|json|ya?ml)|/admin|actuator|server-status|\.DS_Store)'
+        - status_in: [401, 403, 404, 500]
+    group_by: [source_ip]
+    threshold: 5
+    window_minutes: 10
+
+  - id: KVC-004
+    title: Sensitive File or Secret Probing
+    description: A request targeting credentials, configuration files, version-control metadata or backups.
+    severity: High
+    confidence: 0.8
+    tactic: Credential Access
+    technique: T1552.001
+    technique_name: Credentials In Files
+    kind: match
+    where:
+      event_type: http_request
+      path_regex: '(?i)(\.git/|\.env|\.aws/credentials|id_rsa|etc/passwd|wp-config\.php|\.DS_Store|composer\.lock|\.sql$|\.bak$|backup\.(zip|tar|gz)|config\.(json|ya?ml|php|ini))'
+    group_by: [source_ip]
+
+  - id: KVC-005
+    title: Web Exploitation Attempt
+    description: Request parameters or paths containing command injection, SQL injection, path traversal, JNDI or encoded shell payloads.
+    severity: High
+    confidence: 0.8
+    tactic: Initial Access
+    technique: T1190
+    technique_name: Exploit Public-Facing Application
+    kind: match
+    where:
+      event_type: http_request
+      path_regex: '(?i)(cmd=|exec\(|system\(|eval\(|/bin/(ba)?sh|%2fbin%2f|union(\s|%20|\+)+select|etc/passwd|powershell|base64_decode|\$\{jndi:|\.\./\.\./\.\.|/etc/shadow|wget\s+http|curl\s+http)'
+    group_by: [source_ip]
+
+  - id: KVC-006
+    title: Reverse Shell Command
+    description: Command line matching a reverse shell or interactive remote shell pattern.
+    severity: Critical
+    confidence: 0.95
+    tactic: Execution
+    technique: T1059.004
+    technique_name: Unix Shell
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(\bnc\s+[^\n]*\s-e\s|\bncat\s+[^\n]*\s-e\s|/dev/tcp/|bash\s+-i\s+>&|sh\s+-i\s+>&|mkfifo\s+[^\n|]*\|\s*(nc|ncat)\s|python[23]?\s+-c\s+[^\n]*(socket|pty)\.|perl\s+-e\s+[^\n]*socket|socat\s+[^\n]*exec)'
+    group_by: [source_ip]
+
+  - id: KVC-007
+    title: Download and Execute
+    description: A downloaded script or payload piped directly into a shell.
+    severity: High
+    confidence: 0.85
+    tactic: Command and Control
+    technique: T1105
+    technique_name: Ingress Tool Transfer
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)((curl|wget)\s+[^\n|;]*\|\s*(sudo\s+)?(ba)?sh\b)|((curl|wget)\s+[^\n;]*\s+-o\s+\S+[^\n;]*;(?:\s*|\s*&&\s*)(sudo\s+)?(ba)?sh\s+\S+)'
+    group_by: [source_ip]
+
+  - id: KVC-008
+    title: Suspicious Payload Execution
+    description: A file was made executable and then executed from a user-writable or temporary location.
+    severity: High
+    confidence: 0.8
+    tactic: Execution
+    technique: T1059.004
+    technique_name: Unix Shell
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(chmod\s+\+x\s+\S+[^\n]*(&&|;)[^\n]*(\./|/tmp/|/dev/shm/|\bsh\s+|\bbash\s+))|((\./|/tmp/|/dev/shm/)\S+\.(sh|py|bin|elf)\b)'
+    group_by: [source_ip]
+
+  - id: KVC-009
+    title: Credential Dumping
+    description: Access to password hashes, credential stores or Windows credential dumping utilities.
+    severity: High
+    confidence: 0.9
+    tactic: Credential Access
+    technique: T1003
+    technique_name: OS Credential Dumping
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(cat\s+/etc/shadow|mimikatz|procdump[^\n]*lsass|lsass\.dmp|reg\s+save\s+hklm\\(sam|system|security)|secretsdump|ntdsutil|vaultcmd|cmdkey\s+/list)'
+    group_by: [source_ip]
+
+  - id: KVC-010
+    title: Privilege Escalation Attempt
+    description: Commands commonly used to enumerate or attempt local privilege escalation.
+    severity: Medium
+    confidence: 0.7
+    tactic: Privilege Escalation
+    technique: T1548.003
+    technique_name: Sudo and Sudo Caching
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(sudo\s+-l\b|find\s+/\s+-perm\s+-4000|chmod\s+[u+]?s\b|sudo\s+su\b|sudo\s+-i\b|unshadow\b|getcap\s+-r\b|sudo\s+nopasswd)'
+    group_by: [source_ip]
+
+  - id: KVC-011
+    title: Persistence Mechanism
+    description: Attempt to establish persistence through cron, systemd, rc.local or SSH authorized_keys.
+    severity: Medium
+    confidence: 0.75
+    tactic: Persistence
+    technique: T1053.003
+    technique_name: "Scheduled Task/Job: Cron"
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(crontab\s+-[er]|@reboot\b|echo\s+[^\n]*>>\s*\S*(authorized_keys|/etc/cron|/etc/rc\.local)|systemctl\s+enable\b|update-rc\.d\b|/etc/systemd/system/\S+\.service)'
+    group_by: [source_ip]
+
+  - id: KVC-012
+    title: Cloud Identity Persistence or Privilege Escalation
+    description: Suspicious AWS CloudTrail IAM or logging configuration change (access key creation, policy attachment, trail tampering) that may indicate persistence or defense evasion.
+    severity: High
+    confidence: 0.8
+    tactic: Persistence
+    technique: T1098
+    technique_name: Account Manipulation
+    kind: match
+    where:
+      event_type: cloud_audit
+      meta_in:
+        event_name: [CreateAccessKey, CreateLoginProfile, CreateUser, AttachUserPolicy, PutUserPolicy, AttachRolePolicy, PutRolePolicy, UpdateAssumeRolePolicy, DeleteTrail, StopLogging, DeleteDetections]
+    group_by: [username]
+
+  - id: KVC-013
+    title: Suspicious PowerShell Execution
+    description: PowerShell launched with encoded commands, download-and-execute or credential-access patterns.
+    severity: High
+    confidence: 0.85
+    tactic: Execution
+    technique: T1059.001
+    technique_name: PowerShell
+    kind: match
+    where:
+      event_type: command_execution
+      command_regex: '(?i)(powershell(\.exe)?\s+([^\n]*\s+)?(-enc|-encodedcommand|-e)\s+[A-Za-z0-9+/=]{16,}|invoke-expression|\biex\s*\(|downloadstring\(|frombase64string|invoke-mimikatz|amsiutils)'
+    group_by: [source_ip]

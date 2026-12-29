@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kavach AI — Pitch Deck</title>
+<style>
+  :root {
+    --bg: #070b18; --bg2: #0e1630; --panel: #121b3a; --line: #24305c;
+    --text: #eef2ff; --muted: #93a0c8; --accent: #6c8cff; --teal: #3dd6a3;
+    --crit: #ff4d6d; --warn: #ffb454;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+  .deck { position: relative; height: 100vh; width: 100vw; }
+  .slide {
+    display: none; position: absolute; inset: 0; padding: 5.5vh 6vw 9vh;
+    flex-direction: column; justify-content: center;
+    background: radial-gradient(1100px 650px at 12% -10%, #1b2a5e 0%, var(--bg) 58%);
+    overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide.cover { background: radial-gradient(900px 600px at 20% 10%, #24408f 0%, #0a1024 60%); }
+  .kicker { color: var(--teal); font-weight: 800; font-size: clamp(11px, 1.05vw, 15px); letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px; }
+  h1 { font-size: clamp(34px, 4.6vw, 68px); line-height: 1.05; margin: 0 0 18px; letter-spacing: -0.03em; }
+  h2 { font-size: clamp(26px, 3.1vw, 46px); line-height: 1.1; margin: 0 0 22px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: clamp(15px, 1.45vw, 22px); margin: 0 0 12px; max-width: 70ch; }
+  .accent { color: var(--teal); }
+  ul.bullets { margin: 6px 0 0; padding-left: 26px; display: grid; gap: 12px; font-size: clamp(14px, 1.32vw, 21px); line-height: 1.42; }
+  ul.bullets li::marker { color: var(--teal); }
+  ul.bullets li strong { color: #fff; }
+  .quote { margin-top: 24px; font-size: clamp(18px, 1.8vw, 28px); font-weight: 800; color: #fff; padding: 14px 20px; border-left: 5px solid var(--teal); background: rgba(61, 214, 163, 0.08); border-radius: 0 10px 10px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 8px; font-size: clamp(14px, 1.3vw, 20px); }
+  .card p { margin: 0; color: var(--muted); font-size: clamp(12px, 1.02vw, 16px); line-height: 1.45; }
+  .card .big { font-size: clamp(24px, 2.6vw, 40px); font-weight: 800; color: var(--teal); margin-bottom: 4px; }
+  .card .label { color: var(--muted); font-size: clamp(11px, 0.95vw, 15px); }
+  pre.diagram { background: #0a1128; border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(10px, 1.02vw, 16px); line-height: 1.5; color: #cfd9ff; overflow: auto; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: clamp(11px, 1.05vw, 17px); }
+  th { text-align: left; color: var(--muted); text-transform: uppercase; font-size: 0.72em; letter-spacing: 0.07em; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid rgba(36, 48, 92, 0.6); vertical-align: top; line-height: 1.35; }
+  td strong { color: #fff; }
+  .tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78em; font-weight: 800; border: 1px solid rgba(61, 214, 163, 0.45); color: #9af0d5; background: rgba(61, 214, 163, 0.1); margin: 2px 4px 2px 0; }
+  .tag.red { border-color: rgba(255, 77, 109, 0.5); color: #ff9bb0; background: rgba(255, 77, 109, 0.12); }
+  .tag.blue { border-color: rgba(108, 140, 255, 0.5); color: #b9c7ff; background: rgba(108, 140, 255, 0.12); }
+  .fine { color: var(--muted); font-size: clamp(10px, 0.95vw, 14px); margin-top: 16px; font-style: italic; }
+  .two-col { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 22px; align-items: start; }
+  .stat-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; flex: 1; min-width: 150px; }
+  .stat .v { font-size: clamp(22px, 2.4vw, 38px); font-weight: 800; }
+  .stat .l { color: var(--muted); font-size: clamp(11px, 0.95vw, 14px); }
+  .footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; padding: 12px 22px; z-index: 10; pointer-events: none; }
+  .footer .brand { font-weight: 800; letter-spacing: 0.04em; color: var(--muted); font-size: 13px; }
+  .footer .counter { font-family: ui-monospace, monospace; color: var(--muted); font-size: 13px; }
+  .nav { position: fixed; right: 18px; bottom: 44px; display: flex; gap: 8px; z-index: 20; }
+  .nav button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 9px; width: 40px; height: 36px; cursor: pointer; font-size: 15px; }
+  .nav button:hover { border-color: var(--accent); }
+  .progress { position: fixed; top: 0; left: 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--teal)); z-index: 30; transition: width 0.2s; }
+  .hint { position: fixed; left: 22px; bottom: 44px; color: var(--muted); font-size: 12px; z-index: 20; }
+  .logo-mark { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 15px; background: linear-gradient(135deg, #5b7cff, #3dd6a3); color: #06101f; font-weight: 800; font-family: ui-monospace, monospace; font-size: 28px; margin-bottom: 22px; }
+  .flex-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .pill { background: rgba(108, 140, 255, 0.12); border: 1px solid rgba(108, 140, 255, 0.35); color: #c7d2ff; padding: 5px 12px; border-radius: 999px; font-size: clamp(11px, 0.95vw, 14px); font-weight: 700; }
+  .contact { margin-top: 26px; color: var(--muted); font-size: clamp(13px, 1.1vw, 18px); }
+  @media print {
+    body { overflow: visible; background: #fff; }
+    .deck { height: auto; }
+    .slide { display: flex !important; position: relative; width: 100vw; height: 100vh; page-break-after: always; break-after: page; inset: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .nav, .progress, .hint, .footer { display: none !important; }
+    @page { size: landscape; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="deck" id="deck">
+
+  <!-- 1 -->
+  <section class="slide cover active">
+    <div class="logo-mark">K</div>
+    <div class="kicker">Pre-seed · December 2026</div>
+    <h1>Kavach <span class="accent">AI</span></h1>
+    <p class="sub" style="font-size: clamp(18px, 2vw, 30px); color:#dfe6ff; font-weight:600;">The Tier-1 SOC analyst that shows its work.</p>
+    <p class="sub">Evidence-first AI triage for MSSPs and SMB security teams. Deterministic detections. Audit-ready reports. Human approval on every action.</p>
+    <div class="flex-row" style="margin-top: 18px;">
+      <span class="pill">Rules decide</span><span class="pill">AI writes</span><span class="pill">Analysts approve</span>
+    </div>
+    <p class="contact"><strong style="color:#fff;">Harsh Ranawat — Founder</strong> · harsh@kavach.ai (placeholder) · kavach.ai (placeholder)</p>
+  </section>
+
+  <!-- 2 -->
+  <section class="slide">
+    <div class="kicker">The problem</div>
+    <h2>Tier-1 triage is expensive, repetitive and hard to trust.</h2>
+    <ul class="bullets">
+      <li>MSSPs and SMB teams drown in L1 work: reading logs, correlating events, writing client-ready reports.</li>
+      <li>Every alert needs a <strong>defensible, evidence-backed answer</strong> — "the AI said benign" does not survive a breach review.</li>
+      <li>An L1 analyst costs <strong>₹5–10 lakh/year in India</strong> and <strong>$70–100k/year in the US</strong>. L1 attrition is relentless.</li>
+      <li>"AI SOC" platforms are built and priced for enterprises — not 5–50 analyst MSSPs.</li>
+    </ul>
+    <p class="fine">Validate/replace market sizing with latest ISC2 Workforce Study and vendor pricing before investor meetings.</p>
+  </section>
+
+  <!-- 3 -->
+  <section class="slide">
+    <div class="kicker">Why now</div>
+    <h2>Cheap narrative + rising compliance = a narrow window.</h2>
+    <div class="grid2">
+      <div class="card"><h3>LLMs make reports cheap — trust does not</h3><p>The market is flooded with "AI detects threats" claims. Buyers now demand determinism, evidence and auditability. Kavach is built for exactly that.</p></div>
+      <div class="card"><h3>Compliance pressure is compounding</h3><p>DPDP Act 2023, SOC 2, HIPAA and cyber-insurance questionnaires require incident reports you can defend line by line.</p></div>
+      <div class="card"><h3>MSSPs are margin-squeezed</h3><p>Fixed-price contracts and rising analyst salaries leave little room. L1 leverage is urgent, not a nice-to-have.</p></div>
+      <div class="card"><h3>Regional gap in India / APAC / Middle East</h3><p>Data residency, local pricing and local presence beat US enterprise suites that cost 10–50× more.</p></div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="slide">
+    <div class="kicker">The solution</div>
+    <h2>A Tier-1 analyst in a box.</h2>
+    <div class="grid4">
+      <div class="card"><div class="big">1</div><h3>Ingest</h3><p>SSH auth.log, Apache/Nginx access.log, bash history or JSON via API. No SIEM project.</p></div>
+      <div class="card"><div class="big">2</div><h3>Detect</h3><p>Sigma-style deterministic rules with MITRE ATT&amp;CK mapping. Evidence captured per finding.</p></div>
+      <div class="card"><div class="big">3</div><h3>Explain</h3><p>Threat intel, playbooks, executive summary, timeline and an optional AI analyst draft.</p></div>
+      <div class="card"><div class="big">4</div><h3>Approve</h3><p>Analyst reviews evidence and approves/rejects with notes. Full audit trail.</p></div>
+    </div>
+    <div class="quote">Rules decide. AI writes. Analysts approve.</div>
+  </section>
+
+  <!-- 5 -->
+  <section class="slide">
+    <div class="kicker">Product live today · v0.2</div>
+    <h2>Already built and working — not a slideware idea.</h2>
+    <div class="two-col">
+      <ul class="bullets">
+        <li><strong>Multi-tenant backend:</strong> org isolation, JWT + hashed API keys, owner/analyst/viewer roles, seats, quotas, audit log.</li>
+        <li><strong>Detection engine:</strong> 11 rules · 9 MITRE techniques · 4 log formats · correlation · enrichment · playbooks.</li>
+        <li><strong>Console + REST API + OpenAPI docs</strong>, Docker image, Postgres Compose, CI workflow.</li>
+      </ul>
+      <div>
+        <div class="stat-row" style="flex-direction:column; margin-top:0;">
+          <div class="stat"><div class="v accent">27 / 27</div><div class="l">automated tests passing</div></div>
+          <div class="stat"><div class="v accent">13 / 13</div><div class="l">labeled detection eval · 100% technique recall</div></div>
+          <div class="stat"><div class="v accent">0</div><div class="l">benign false positives in eval</div></div>
+        </div>
+        <p class="fine" style="margin-top:10px;">90-second demo: sign up → run sample attack → Critical incident with evidence → analyst approves.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section class="slide">
+    <div class="kicker">How it works</div>
+    <h2>Deterministic core. Optional AI layer. Zero magic.</h2>
+<pre class="diagram">Logs / API ─► Parsers ─► Rule engine ─► Correlate ─► Enrich (optional)
+                                │                         │
+                                ▼                         ▼
+                        Deterministic report ◄── Optional AI analyst draft
+                                │              (never decides detections)
+                                ▼
+                     Analyst approval ─► Audit log + usage metering</pre>
+    <div class="grid3">
+      <div class="card"><h3>Prompt-injection hardened</h3><p>Log data is sanitised, truncated, JSON-encoded and treated as untrusted. Injections cannot suppress a detection.</p></div>
+      <div class="card"><h3>Zero external calls mode</h3><p>Deterministic report works with no LLM and no intel API. Private IPs never leave the system.</p></div>
+      <div class="card"><h3>Built to scale</h3><p>Queue + workers → Postgres RLS/partitioning → SSO &amp; SIEM connectors → BYOC / self-hosted.</p></div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section class="slide">
+    <div class="kicker">Who pays</div>
+    <h2>MSSPs first. SMBs second. Enterprise later.</h2>
+    <table>
+      <thead><tr><th>Role</th><th>Who</th><th>What they buy</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Primary buyer</strong></td><td>MSSP founder / VP Delivery — 5–50 analysts, 10–200 SMB clients</td><td>L1 leverage, faster client onboarding, better reports, margin</td></tr>
+        <tr><td>Champion</td><td>SOC manager / L1–L2 lead</td><td>Consistent, tunable, defensible triage and reporting</td></tr>
+        <tr><td>User</td><td>L1 analyst</td><td>Timeline, MITRE, playbook and draft summary in under a minute</td></tr>
+        <tr><td><strong>Secondary buyer</strong></td><td>SMB CTO / CISO / IT head — 50–500 employees, regulated</td><td>Audit-ready incident reports without a 24×7 SOC</td></tr>
+      </tbody>
+    </table>
+    <p class="fine">Beachhead: India + Middle East + APAC MSSPs serving BFSI, healthcare and SaaS SMBs. Not yet: 100+ analyst enterprise SOCs.</p>
+  </section>
+
+  <!-- 8 -->
+  <section class="slide">
+    <div class="kicker">Why we win</div>
+    <h2>Evidence-first beats black-box "AI detects threats".</h2>
+    <table>
+      <thead><tr><th>Kavach AI</th><th>Typical AI SOC alternative</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Rules decide</strong>; AI only drafts the narrative</td><td>LLM asked to detect threats</td></tr>
+        <tr><td><strong>Every claim links to raw evidence</strong> + MITRE</td><td>Opaque summary / risk score</td></tr>
+        <tr><td><strong>Measured accuracy:</strong> 13/13 eval, 0 benign false positives</td><td>Unverifiable accuracy claims</td></tr>
+        <tr><td><strong>₹24,999 / $299 per analyst seat/month</strong></td><td>Enterprise-priced suites, 10–50× more</td></tr>
+        <tr><td><strong>India residency · deterministic mode · BYOC · BYO LLM key</strong></td><td>US cloud, mandatory data sharing</td></tr>
+        <tr><td><strong>First incident in under 15 minutes</strong></td><td>Weeks of SIEM integration</td></tr>
+      </tbody>
+    </table>
+    <p class="fine">Compounding moat: labeled pilot feedback · rule packs · connectors · MSSP workflow lock-in · SOC 2 / ISO.</p>
+  </section>
+
+  <!-- 9 -->
+  <section class="slide">
+    <div class="kicker">Business model</div>
+    <h2>Per-analyst-seat SaaS with a paid pilot wedge.</h2>
+    <table>
+      <thead><tr><th>Plan</th><th>Price</th><th>Included</th></tr></thead>
+      <tbody>
+        <tr><td>Design partner pilot (first 5)</td><td>Free · 8 weeks</td><td>3 seats, 200 incidents/mo, case-study rights</td></tr>
+        <tr><td>Standard pilot</td><td><strong>₹24,999 / $299</strong> one-time, credited</td><td>8 weeks, 3 analysts, 500 incidents/mo</td></tr>
+        <tr><td><strong>Growth</strong></td><td><strong>₹24,999 / $299</strong> per analyst seat/month</td><td>2,500 incidents/mo pooled, up to 10 seats</td></tr>
+        <tr><td><strong>Scale</strong></td><td><strong>₹41,999 / $499</strong> per analyst seat/month</td><td>10,000 incidents/mo pooled, SSO, custom rules, BYOC</td></tr>
+        <tr><td>Enterprise / MSSP</td><td><strong>from ₹2,15,000 / $2,500</strong> per month</td><td>100k incidents, 500 seats, SLA, DPA, self-hosted</td></tr>
+      </tbody>
+    </table>
+    <div class="stat-row">
+      <div class="stat"><div class="v accent">~90–93%</div><div class="l">gross margin per seat</div></div>
+      <div class="stat"><div class="v accent">&lt;2 mo</div><div class="l">CAC payback (founder-led)</div></div>
+      <div class="stat"><div class="v accent">5–10×</div><div class="l">LTV : CAC</div></div>
+      <div class="stat"><div class="v accent">$20–30</div><div class="l">COGS per seat / month</div></div>
+    </div>
+  </section>
+
+  <!-- 10 -->
+  <section class="slide">
+    <div class="kicker">Go-to-market</div>
+    <h2>Land with a 20-minute "bring your own logs" teardown.</h2>
+    <div class="grid3">
+      <div class="card"><h3>Phase 1 · now</h3><p>5 design partners via founder-led LinkedIn/email. Free 24-hour report on a sanitised log sample — no call required.</p></div>
+      <div class="card"><h3>Phase 2 · day 30–60</h3><p>Convert to paid pilots ($299, credited). Weekly reviews. Ship the connectors that block adoption.</p></div>
+      <div class="card"><h3>Phase 3 · day 60–90</h3><p>Standard paid pilot. MSP/VAPT partners. Open-source lead magnets: Wazuh forwarder, Sigma→Kavach converter.</p></div>
+    </div>
+    <ul class="bullets" style="margin-top:18px;">
+      <li><strong>Month 3 target:</strong> 3–5 paying accounts · ₹1–2 L MRR.</li>
+      <li><strong>Month 12 base case:</strong> 20 accounts · 70 seats · <strong>$23k MRR / $277k ARR</strong>.</li>
+      <li>Channels: security meetups/BSides, Wazuh/Elastic communities, AWS Activate, accelerators.</li>
+    </ul>
+  </section>
+
+  <!-- 11 -->
+  <section class="slide">
+    <div class="kicker">Market</div>
+    <h2>Bottom-up, wedge-first sizing.</h2>
+    <div class="stat-row">
+      <div class="stat"><div class="v">~1,500</div><div class="l">target MSSPs in India + ME + APAC (5–50 analysts)</div></div>
+      <div class="stat"><div class="v">~$43k</div><div class="l">ARR per adopted account (12 analysts × $299 × 12)</div></div>
+      <div class="stat"><div class="v">~$65M</div><div class="l">serviceable wedge ARR</div></div>
+      <div class="stat"><div class="v">&gt;$1B</div><div class="l">TAM incl. direct SMB + global MSSPs</div></div>
+    </div>
+    <ul class="bullets" style="margin-top:20px;">
+      <li>Expansion: connectors, enterprise/BYOC, reseller partners, white-label for MSSPs, international regions.</li>
+      <li>First 10 customer conversations exist to validate this bottom-up hypothesis — not to quote analyst reports.</li>
+    </ul>
+    <p class="fine">All figures are planning assumptions to be validated with pilot data; see docs/FINANCIALS.md.</p>
+  </section>
+
+  <!-- 12 -->
+  <section class="slide">
+    <div class="kicker">Traction &amp; roadmap</div>
+    <h2>Shipped in v0.2. Next: paying design partners.</h2>
+    <div class="grid3">
+      <div class="card"><h3>Built · Dec 2026</h3><p>Multi-tenant API + console, 11 rules, enrichment, reports, HITL approvals, audit, quotas, 27 tests, 13/13 eval, Docker, CI, docs.</p></div>
+      <div class="card"><h3>Next 90 days</h3><p>5 design partners → 3–5 paying accounts · Wazuh/Syslog webhook + PDF export · first case study · 2 connectors.</p></div>
+      <div class="card"><h3>Next 6–12 months</h3><p>Async queue + workers · SSO · 5 SIEM/ticketing connectors · SOC 2 Type I · pen test · 20 paying accounts.</p></div>
+    </div>
+    <p class="fine" style="margin-top:20px;">To fill in after pilots: LOIs · MRR · testimonials · design-partner logos. Update this slide every pilot review.</p>
+  </section>
+
+  <!-- 13 -->
+  <section class="slide">
+    <div class="kicker">Team</div>
+    <h2>Small team, shipped product, hiring the wedge.</h2>
+    <div class="grid2">
+      <div class="card"><h3>Harsh Ranawat — Founder</h3><p>Product, security engineering and GTM. Built v0.2 end-to-end: parsers, rule engine, multi-tenant API, console, tests and eval.</p></div>
+      <div class="card"><h3>Hiring first</h3><p>Security engineer (detection content, IR, integrations) · GTM associate. Advisors to recruit: MSSP founder, CISO/SOC lead, compliance advisor.</p></div>
+      <div class="card"><h3>Operating base</h3><p>India · AWS ap-south-1 · DPDP-ready architecture · remote-friendly.</p></div>
+      <div class="card"><h3>Why this team</h3><p>Domain depth in SOC workflows + full-stack product execution, demonstrated by a working evidence-first platform rather than a concept deck.</p></div>
+    </div>
+  </section>
+
+  <!-- 14 -->
+  <section class="slide">
+    <div class="kicker">Financials &amp; ask</div>
+    <h2>Raising $300k / ₹2.58 Cr pre-seed for 18 months.</h2>
+    <div class="two-col">
+      <table>
+        <thead><tr><th>Use of funds</th><th>%</th><th>USD</th></tr></thead>
+        <tbody>
+          <tr><td>Engineering (2 engineers)</td><td>35%</td><td>$105k</td></tr>
+          <tr><td>GTM (sales/SDR, events, content)</td><td>20%</td><td>$60k</td></tr>
+          <tr><td>Founder salaries (lean)</td><td>18%</td><td>$54k</td></tr>
+          <tr><td>SOC 2 Type I, pen test, legal/DPA</td><td>10%</td><td>$30k</td></tr>
+          <tr><td>Cloud, LLM, intel APIs</td><td>4%</td><td>$12k</td></tr>
+          <tr><td>Travel &amp; design-partner onboarding</td><td>6%</td><td>$18k</td></tr>
+          <tr><td>Buffer</td><td>7%</td><td>$21k</td></tr>
+        </tbody>
+      </table>
+      <div>
+        <div class="stat"><div class="v accent">Month 18</div><div class="l">15–20 paying accounts · $15–20k MRR · 3 enterprise/MSSP accounts · SOC 2 Type I · 5 connectors</div></div>
+        <div class="stat" style="margin-top:12px;"><div class="v accent">Month 12 · base</div><div class="l">20 accounts / 70 seats → $23k MRR ($277k ARR)</div></div>
+        <div class="stat" style="margin-top:12px;"><div class="v accent">₹86 = $1</div><div class="l">All financial details in docs/FINANCIALS.md</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 15 -->
+  <section class="slide cover">
+    <div class="logo-mark">K</div>
+    <div class="kicker">Vision</div>
+    <h1 style="font-size: clamp(28px, 3.6vw, 54px);">Every SMB and MSSP deserves a Tier-1 SOC analyst that shows its work.</h1>
+    <ul class="bullets">
+      <li><strong>Try it now:</strong> upload a sanitised log sample → evidence-backed incident report in minutes.</li>
+      <li><strong>Partners:</strong> selecting 5 design partners for an 8-week pilot.</li>
+      <li><strong>Investors:</strong> $300k / ₹2.58 Cr pre-seed to reach 20 paying accounts and $20k MRR in 18 months.</li>
+    </ul>
+    <p class="contact"><strong style="color:#fff;">Harsh Ranawat — Founder, Kavach AI</strong> · harsh@kavach.ai (placeholder) · kavach.ai (placeholder)</p>
+  </section>
+
+</div>
+
+<div class="footer">
+  <span class="brand">KAVACH AI · PRE-SEED 2026</span>
+  <span class="counter" id="counter">1 / 15</span>
+</div>
+<div class="hint">← → navigate · Home/End · P print</div>
+<div class="nav">
+  <button id="prev" aria-label="Previous slide">←</button>
+  <button id="next" aria-label="Next slide">→</button>
+</div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var index = 0;
+  var progress = document.getElementById('progress');
+  var counter = document.getElementById('counter');
+  function show(i) {
+    index = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function (s, n) { s.classList.toggle('active', n === index); });
+    counter.textContent = (index + 1) + ' / ' + slides.length;
+    progress.style.width = ((index + 1) / slides.length * 100) + '%';
+  }
+  document.getElementById('next').addEventListener('click', function () { show(index + 1); });
+  document.getElementById('prev').addEventListener('click', function () { show(index - 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(index + 1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(index - 1); }
+    if (e.key === 'Home') { show(0); }
+    if (e.key === 'End') { show(slides.length - 1); }
+    if (e.key === 'p' || e.key === 'P') { window.print(); }
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

@@ -1,7 +1,11 @@
+.git
 .venv
 __pycache__
-.git
+*.pyc
 .pytest_cache
-*.db
 .env
-chroma_db/
+*.db
+evals/report.json
+docs
+deck
+tests

