@@ -30,3 +30,8 @@ Thumbs.db
 # Build
 dist/
 build/
+
+# SQLite runtime files
+*.db-wal
+*.db-shm
+*.db-journal
